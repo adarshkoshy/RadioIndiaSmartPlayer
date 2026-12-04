@@ -1,0 +1,1170 @@
+package in.radioindia.smartplayer
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.annotation.SuppressLint
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import in.radioindia.smartplayer.data.StationDatabase
+import in.radioindia.smartplayer.data.StationEntity
+import coil.compose.AsyncImage
+import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val RADIO_HOME = "https://www.radioindia.in"
+
+data class SavedStation(val title: String, val url: String)
+
+private val regionLanguages = mapOf(
+    "All India" to "Hindi English",
+    "Kerala" to "Malayalam",
+    "Tamil Nadu" to "Tamil",
+    "Karnataka" to "Kannada",
+    "Andhra Pradesh" to "Telugu",
+    "Telangana" to "Telugu Urdu",
+    "Maharashtra" to "Marathi Hindi",
+    "Goa" to "Konkani Marathi",
+    "Gujarat" to "Gujarati",
+    "Punjab" to "Punjabi",
+    "Delhi" to "Hindi Punjabi English",
+    "Rajasthan" to "Hindi Rajasthani",
+    "Uttar Pradesh" to "Hindi Urdu",
+    "West Bengal" to "Bengali",
+    "Assam" to "Assamese Bengali",
+    "Odisha" to "Odia",
+    "Bihar" to "Hindi Maithili Bhojpuri",
+    "Haryana" to "Hindi Haryanvi",
+    "Himachal Pradesh" to "Hindi Pahari",
+    "Jharkhand" to "Hindi Santali",
+    "Madhya Pradesh" to "Hindi",
+    "Uttarakhand" to "Hindi Garhwali Kumaoni"
+)
+
+private val regionLinks = listOf(
+    "All India" to "/",
+    "Kerala" to "/radio/kerala",
+    "Tamil Nadu" to "/radio/tamil-nadu",
+    "Karnataka" to "/radio/karnataka",
+    "Andhra Pradesh" to "/radio/andhra-pradesh",
+    "Telangana" to "/radio/telangana",
+    "Maharashtra" to "/radio/maharashtra",
+    "Goa" to "/radio/goa",
+    "Gujarat" to "/radio/gujarat",
+    "Punjab" to "/radio/punjab",
+    "Delhi" to "/radio/national-capital-territory-of-delhi",
+    "Rajasthan" to "/radio/rajasthan",
+    "Uttar Pradesh" to "/radio/uttar-pradesh",
+    "West Bengal" to "/radio/west-bengal",
+    "Assam" to "/radio/assam",
+    "Odisha" to "/radio/odisha",
+    "Bihar" to "/radio/bihar",
+    "Haryana" to "/radio/haryana",
+    "Himachal Pradesh" to "/radio/himachal-pradesh",
+    "Jharkhand" to "/radio/jharkhand",
+    "Madhya Pradesh" to "/radio/madhya-pradesh",
+    "Uttarakhand" to "/radio/uttarakhand"
+)
+
+class MainActivity : ComponentActivity() {
+    private var webView: WebView? = null
+    private var mediaController: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var playingTitle by mutableStateOf("")
+    private var isPlaying by mutableStateOf(false)
+    private var playbackMessage by mutableStateOf("Add a broadcaster-authorized stream URL for native background playback.")
+    private var currentPage by mutableStateOf(RADIO_HOME)
+    private var currentTitle by mutableStateOf("Radio India")
+    private var favorites by mutableStateOf<List<SavedStation>>(emptyList())
+    private var nativeFavorites by mutableStateOf<List<NativeStreamStation>>(emptyList())
+    private var recentStreams by mutableStateOf<List<NativeStreamStation>>(emptyList())
+    private var discoverStations by mutableStateOf<List<NativeStreamStation>>(emptyList())
+    private var discoverQuery by mutableStateOf("")
+    private var discoverRegion by mutableStateOf("")
+    private var discoverLanguage by mutableStateOf("")
+    private var discoverGenre by mutableStateOf("")
+    private var discoverSort by mutableStateOf("title")
+    private var selectionMode by mutableStateOf(false)
+    private var selectedUrls by mutableStateOf(setOf<String>())
+    private var sleepTimerActive by mutableStateOf(false)
+    private val timerHandler = Handler(Looper.getMainLooper())
+    private var sleepTimerRunnable: Runnable? = null
+    private var activeTab by mutableStateOf("Listen")
+    private lateinit var prefs: SharedPreferences
+    private lateinit var stationDao: in.radioindia.smartplayer.data.StationDao
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = getSharedPreferences("radioindia_player", MODE_PRIVATE)
+        stationDao = StationDatabase.get(this).stationDao()
+        favorites = readFavorites()
+        migrateLegacyNativeStations()
+        loadNativeStations()
+        currentPage = savedInstanceState?.getString("currentUrl") ?: RADIO_HOME
+        connectPlaybackController()
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4102)
+        }
+
+        setContent {
+            RadioIndiaTheme {
+                RadioIndiaApp(
+                    tab = activeTab,
+                    currentTitle = currentTitle,
+                    currentPage = currentPage,
+                    favorites = favorites,
+                    playingTitle = playingTitle,
+                    isPlaying = isPlaying,
+                    playbackMessage = playbackMessage,
+                    onAddStream = { title, url, artwork, region, language, genre, save ->
+                        playAuthorizedStream(title, url, save, artwork, region, language, genre)
+                    },
+                    nativeFavorites = nativeFavorites,
+                    recentStreams = recentStreams,
+                    onRemoveNativeFavorite = { removeNativeFavorite(it) },
+                    onPlayNativeFavorite = {
+                        playAuthorizedStream(it.title, it.url, false, it.artworkUrl, it.region, it.language, it.genre)
+                    },
+                    discoverStations = discoverStations,
+                    discoverQuery = discoverQuery,
+                    onDiscoverQuery = {
+                        discoverQuery = it
+                        updateDiscover()
+                    },
+                    discoverRegion = discoverRegion,
+                    onDiscoverRegion = {
+                        discoverRegion = it
+                        updateDiscover()
+                    },
+                    discoverLanguage = discoverLanguage,
+                    onDiscoverLanguage = {
+                        discoverLanguage = it
+                        updateDiscover()
+                    },
+                    discoverGenre = discoverGenre,
+                    onDiscoverGenre = {
+                        discoverGenre = it
+                        updateDiscover()
+                    },
+                    discoverSort = discoverSort,
+                    onDiscoverSort = {
+                        discoverSort = it
+                        updateDiscover()
+                    },
+                    selectionMode = selectionMode,
+                    selectedUrls = selectedUrls,
+                    onToggleSelected = { station ->
+                        selectionMode = true
+                        selectedUrls = if (station.url in selectedUrls) selectedUrls - station.url
+                        else selectedUrls + station.url
+                    },
+                    onSelectAll = { selectedUrls = discoverStations.map { it.url }.toSet() },
+                    onClearSelection = { selectedUrls = emptySet() },
+                    onExitSelection = {
+                        selectionMode = false
+                        selectedUrls = emptySet()
+                    },
+                    onEditStation = { original, updated -> saveEditedStation(original, updated) },
+                    onDeleteStation = { deleteStation(it) },
+                    onDeleteSelected = { deleteSelectedStations() },
+                    onToggleStationFavorite = { toggleStationFavorite(it) },
+                    onImportStations = { importLauncher.launch(arrayOf("application/json")) },
+                    onExportStations = { exportLauncher.launch("radio-india-stations.json") },
+                    onPlayDiscover = {
+                        playAuthorizedStream(it.title, it.url, false, it.artworkUrl, it.region, it.language, it.genre)
+                    },
+                    sleepTimerActive = sleepTimerActive,
+                    onStartSleepTimer = { startSleepTimer(it) },
+                    onCancelSleepTimer = { cancelSleepTimer() },
+                    onTogglePlayback = { togglePlayback() },
+                    onStopPlayback = { mediaController?.stop() },
+                    onPageChanged = { currentPage = it },
+                    onTitleChanged = { currentTitle = it },
+                    onTab = {
+                        activeTab = it
+                        if (it == "Discover") updateDiscover()
+                    },
+                    onOpen = { openPage(it) },
+                    onFavoriteCurrent = { toggleCurrentFavorite() },
+                    onRemoveFavorite = { removeFavorite(it) },
+                    webViewProvider = { webView = it }
+                )
+            }
+        }
+    }
+
+    /**
+     * v2.5 station management: import and export the native catalogue through
+     * the system file picker (SAF). Export creates a JSON file the user owns;
+     * import reads any file the user picks and merges valid HTTPS entries.
+     */
+    private val exportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? -> if (uri != null) exportCatalogue(uri) }
+
+    private val importLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? -> if (uri != null) importCatalogue(uri) }
+
+    private fun connectPlaybackController() {
+        val token = SessionToken(this, android.content.ComponentName(this, RadioPlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync()
+        controllerFuture?.addListener({
+            try {
+                mediaController = controllerFuture?.get()
+                mediaController?.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+                    override fun onMediaMetadataChanged(metadata: MediaMetadata) {
+                        playingTitle = metadata.title?.toString().orEmpty()
+                    }
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        val detail = error.cause?.localizedMessage?.take(100)
+                        playbackMessage = "Could not play this stream (${error.errorCodeName}). " +
+                            (detail ?: "Check the URL, network and broadcaster availability.")
+                        isPlaying = false
+                    }
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        playbackMessage = when (playbackState) {
+                            Player.STATE_BUFFERING -> "Buffering live audio…"
+                            Player.STATE_READY -> if (mediaController?.isPlaying == true) "Playing live radio." else "Stream ready."
+                            Player.STATE_ENDED -> "This stream has ended."
+                            else -> playbackMessage
+                        }
+                    }
+                })
+                playbackMessage = "Native player ready. Use a stream URL you are permitted to play."
+            } catch (_: Exception) {
+                playbackMessage = "Could not connect to the background player."
+            }
+        }, { it.run() })
+    }
+
+    private fun loadNativeStations() {
+        lifecycleScope.launch {
+            val (saved, recent) = withContext(Dispatchers.IO) {
+                stationDao.getFavorites() to stationDao.getRecent()
+            }
+            nativeFavorites = saved.map { it.toStation() }
+            recentStreams = recent.map { it.toStation() }
+            updateDiscover()
+        }
+    }
+
+    /** Runs the Discover name search plus region, language and genre filters. */
+    private fun updateDiscover() {
+        lifecycleScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                stationDao.searchStations(discoverQuery.trim(), discoverRegion, discoverLanguage, discoverGenre)
+            }
+            val sorted = when (discoverSort) {
+                "title_desc" -> results.sortedByDescending { it.title.lowercase() }
+                "recent" -> results.sortedByDescending { it.lastPlayedAt }
+                else -> results.sortedBy { it.title.lowercase() }
+            }
+            discoverStations = sorted.map { it.toStation() }
+        }
+    }
+
+    /** v2.5: saves edited station fields, keeping favourite flag and history. */
+    private fun saveEditedStation(original: NativeStreamStation, updated: NativeStreamStation) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (updated.url != original.url) {
+                // Moving to a different stream URL: the URL is the primary key,
+                // so merge into the destination row and drop the old one.
+                val destination = stationDao.findByUrl(updated.url)
+                stationDao.upsert(
+                    StationEntity(
+                        url = updated.url,
+                        title = updated.title,
+                        artworkUrl = updated.artworkUrl,
+                        isFavorite = destination?.isFavorite ?: original.isFavorite,
+                        lastPlayedAt = destination?.lastPlayedAt?.takeIf { it > 0L }
+                            ?: original.lastPlayedAt,
+                        region = updated.region,
+                        language = updated.language,
+                        genre = updated.genre
+                    )
+                )
+                stationDao.deleteByUrls(listOf(original.url))
+            } else {
+                val existing = stationDao.findByUrl(original.url)
+                stationDao.upsert(
+                    StationEntity(
+                        url = updated.url,
+                        title = updated.title,
+                        artworkUrl = updated.artworkUrl,
+                        isFavorite = existing?.isFavorite ?: false,
+                        lastPlayedAt = existing?.lastPlayedAt ?: 0L,
+                        region = updated.region,
+                        language = updated.language,
+                        genre = updated.genre
+                    )
+                )
+            }
+            loadNativeStations()
+        }
+    }
+
+    /** v2.5: deletes one station including favourite flag and history. */
+    private fun deleteStation(station: NativeStreamStation) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            stationDao.deleteByUrls(listOf(station.url))
+            loadNativeStations()
+        }
+    }
+
+    /** v2.5: deletes every station ticked in the Discover multi-select mode. */
+    private fun deleteSelectedStations() {
+        val urls = selectedUrls.toList()
+        if (urls.isEmpty()) return
+        lifecycleScope.launch(Dispatchers.IO) {
+            stationDao.deleteByUrls(urls)
+            selectionMode = false
+            selectedUrls = emptySet()
+            loadNativeStations()
+        }
+    }
+
+    /** v2.5: favourite toggle straight from the Discover list. */
+    private fun toggleStationFavorite(station: NativeStreamStation) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val existing = stationDao.findByUrl(station.url) ?: return@launch
+            stationDao.upsert(existing.copy(isFavorite = !existing.isFavorite))
+            loadNativeStations()
+        }
+    }
+
+    /** v2.5: writes the whole catalogue as JSON to a user-chosen file. */
+    private fun exportCatalogue(uri: Uri) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val entities = stationDao.getAll()
+                val payload = StationTransfer.buildExportPayload(entities)
+                contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(payload.toByteArray(Charsets.UTF_8))
+                } ?: throw IllegalStateException("Stream unavailable")
+                withContext(Dispatchers.Main) {
+                    playbackMessage = "Exported ${entities.size} stations to the chosen file."
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    playbackMessage = "Export failed. Check the chosen location and try again."
+                }
+            }
+        }
+    }
+
+    /** v2.5: merges stations from a user-chosen JSON file into the catalogue. */
+    private fun importCatalogue(uri: Uri) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val text = contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.readBytes().toString(Charsets.UTF_8)
+                } ?: throw IllegalStateException("Stream unavailable")
+                val result = StationTransfer.parseImportPayload(text)
+                if (result.error != null) {
+                    withContext(Dispatchers.Main) { playbackMessage = result.error }
+                    return@launch
+                }
+                result.stations.forEach { imported ->
+                    val existing = stationDao.findByUrl(imported.url)
+                    stationDao.upsert(
+                        StationEntity(
+                            url = imported.url,
+                            title = imported.title,
+                            artworkUrl = imported.artworkUrl,
+                            // Import merges: existing favourite flags and history win.
+                            isFavorite = existing?.isFavorite ?: imported.isFavorite,
+                            lastPlayedAt = existing?.lastPlayedAt ?: 0L,
+                            region = imported.region,
+                            language = imported.language,
+                            genre = imported.genre
+                        )
+                    )
+                }
+                withContext(Dispatchers.Main) {
+                    val skipped = if (result.skipped > 0) " (${result.skipped} entries skipped)" else ""
+                    playbackMessage =
+                        "Imported ${result.stations.size} stations$skipped into your catalogue."
+                }
+                loadNativeStations()
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    playbackMessage = "Import failed. Check the file and try again."
+                }
+            }
+        }
+    }
+
+    private fun migrateLegacyNativeStations() {
+        val oldFavorites = readLegacyNativeStreams("native_favorites")
+        val oldRecent = readLegacyNativeStreams("recent_streams")
+        lifecycleScope.launch(Dispatchers.IO) {
+            oldFavorites.forEach {
+                val previous = stationDao.findByUrl(it.url)
+                stationDao.upsert(StationEntity(it.url, it.title, it.artworkUrl, true, previous?.lastPlayedAt ?: 0L))
+            }
+            oldRecent.forEachIndexed { index, station ->
+                val existing = stationDao.findByUrl(station.url)
+                stationDao.upsert(
+                    StationEntity(
+                        url = station.url,
+                        title = station.title,
+                        artworkUrl = station.artworkUrl,
+                        isFavorite = existing?.isFavorite ?: false,
+                        lastPlayedAt = existing?.lastPlayedAt?.takeIf { it > 0L }
+                            ?: (System.currentTimeMillis() - index)
+                    )
+                )
+            }
+            prefs.edit().remove("native_favorites").remove("recent_streams").apply()
+            loadNativeStations()
+        }
+    }
+
+    private fun readLegacyNativeStreams(key: String): List<NativeStreamStation> = try {
+        val array = JSONArray(prefs.getString(key, "[]"))
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            NativeStreamStation(item.getString("title"), item.getString("url"), item.optString("artworkUrl", ""))
+        }
+    } catch (_: Exception) { emptyList() }
+
+    private fun playAuthorizedStream(
+        title: String,
+        url: String,
+        saveFavorite: Boolean = false,
+        artworkUrl: String = "",
+        region: String = "",
+        language: String = "",
+        genre: String = ""
+    ) {
+        val parsed = Uri.parse(url.trim())
+        if (parsed.scheme != "https" || parsed.host.isNullOrBlank()) {
+            playbackMessage = "Invalid stream address. Use a complete HTTPS audio URL."
+            return
+        }
+        val controller = mediaController
+        if (controller == null) {
+            playbackMessage = "Player is starting. Please try again shortly."
+            return
+        }
+        val artwork = Uri.parse(artworkUrl.trim()).takeIf {
+            artworkUrl.isNotBlank() && it.scheme == "https" && !it.host.isNullOrBlank()
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title.trim())
+            .setArtist("Radio India • Live radio")
+            .apply { if (artwork != null) setArtworkUri(artwork) }
+            .build()
+        controller.setMediaItem(MediaItem.Builder().setUri(parsed).setMediaMetadata(metadata).build())
+        controller.prepare()
+        controller.play()
+        playingTitle = title.trim()
+        playbackMessage = "Connecting to ${title.trim()}…"
+        lifecycleScope.launch(Dispatchers.IO) {
+            val existing = stationDao.findByUrl(parsed.toString())
+            stationDao.upsert(
+                StationEntity(
+                    url = parsed.toString(),
+                    title = title.trim(),
+                    artworkUrl = artwork?.toString() ?: existing?.artworkUrl.orEmpty(),
+                    isFavorite = saveFavorite || (existing?.isFavorite ?: false),
+                    lastPlayedAt = System.currentTimeMillis(),
+                    region = region.trim().ifBlank { existing?.region.orEmpty() },
+                    language = language.trim().ifBlank { existing?.language.orEmpty() },
+                    genre = genre.trim().ifBlank { existing?.genre.orEmpty() }
+                )
+            )
+            loadNativeStations()
+        }
+    }
+
+    private fun removeNativeFavorite(station: NativeStreamStation) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            stationDao.removeFavorite(station.url)
+            stationDao.deleteIfUnused(station.url)
+            loadNativeStations()
+        }
+    }
+
+    private fun startSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        sleepTimerActive = true
+        val task = Runnable {
+            mediaController?.pause()
+            sleepTimerActive = false
+            playbackMessage = "Sleep timer finished. Playback paused."
+        }
+        sleepTimerRunnable = task
+        timerHandler.postDelayed(task, minutes * 60_000L)
+    }
+
+    private fun cancelSleepTimer() {
+        sleepTimerRunnable?.let(timerHandler::removeCallbacks)
+        sleepTimerRunnable = null
+        sleepTimerActive = false
+    }
+
+    private fun togglePlayback() {
+        mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
+    }
+
+    private fun openPage(url: String) {
+        currentPage = url
+        activeTab = "Listen"
+        webView?.loadUrl(url)
+    }
+
+    private fun toggleCurrentFavorite() {
+        val url = currentPage
+        if (!url.startsWith(RADIO_HOME)) return
+        val match = favorites.firstOrNull { it.url == url }
+        favorites = if (match != null) favorites.filterNot { it.url == url }
+        else listOf(SavedStation(currentTitle.ifBlank { "Radio station" }, url)) + favorites
+        writeFavorites()
+    }
+
+    private fun removeFavorite(item: SavedStation) {
+        favorites = favorites.filterNot { it.url == item.url }
+        writeFavorites()
+    }
+
+    private fun readFavorites(): List<SavedStation> = try {
+        val a = JSONArray(prefs.getString("favorites", "[]"))
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            SavedStation(o.getString("title"), o.getString("url"))
+        }
+    } catch (_: Exception) { emptyList() }
+
+    private fun writeFavorites() {
+        val a = JSONArray()
+        favorites.forEach { a.put(JSONObject().put("title", it.title).put("url", it.url)) }
+        prefs.edit().putString("favorites", a.toString()).apply()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("currentUrl", webView?.url ?: currentPage)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onBackPressed() {
+        if (webView?.canGoBack() == true) webView?.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        cancelSleepTimer()
+        mediaController = null
+        webView?.destroy()
+        webView = null
+        super.onDestroy()
+    }
+}
+
+@Composable
+private fun RadioIndiaTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (dark) darkColorScheme(
+            primary = Color(0xFFD0BCFF), secondary = Color(0xFFCCC2DC),
+            surface = Color(0xFF141318), background = Color(0xFF101116)
+        ) else lightColorScheme(
+            primary = Color(0xFF6750A4), secondary = Color(0xFF625B71),
+            surface = Color(0xFFFFFBFE), background = Color(0xFFF7F2FA)
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RadioIndiaApp(
+    tab: String,
+    currentTitle: String,
+    currentPage: String,
+    favorites: List<SavedStation>,
+    playingTitle: String,
+    isPlaying: Boolean,
+    playbackMessage: String,
+    onAddStream: (String, String, String, String, String, String, Boolean) -> Unit,
+    nativeFavorites: List<NativeStreamStation>,
+    recentStreams: List<NativeStreamStation>,
+    onRemoveNativeFavorite: (NativeStreamStation) -> Unit,
+    onPlayNativeFavorite: (NativeStreamStation) -> Unit,
+    discoverStations: List<NativeStreamStation>,
+    discoverQuery: String,
+    onDiscoverQuery: (String) -> Unit,
+    discoverRegion: String,
+    onDiscoverRegion: (String) -> Unit,
+    discoverLanguage: String,
+    onDiscoverLanguage: (String) -> Unit,
+    discoverGenre: String,
+    onDiscoverGenre: (String) -> Unit,
+    discoverSort: String,
+    onDiscoverSort: (String) -> Unit,
+    selectionMode: Boolean,
+    selectedUrls: Set<String>,
+    onToggleSelected: (NativeStreamStation) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+    onExitSelection: () -> Unit,
+    onEditStation: (original: NativeStreamStation, updated: NativeStreamStation) -> Unit,
+    onDeleteStation: (NativeStreamStation) -> Unit,
+    onDeleteSelected: () -> Unit,
+    onToggleStationFavorite: (NativeStreamStation) -> Unit,
+    onImportStations: () -> Unit,
+    onExportStations: () -> Unit,
+    onPlayDiscover: (NativeStreamStation) -> Unit,
+    sleepTimerActive: Boolean,
+    onStartSleepTimer: (Int) -> Unit,
+    onCancelSleepTimer: () -> Unit,
+    onTogglePlayback: () -> Unit,
+    onStopPlayback: () -> Unit,
+    onPageChanged: (String) -> Unit,
+    onTitleChanged: (String) -> Unit,
+    onTab: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onFavoriteCurrent: () -> Unit,
+    onRemoveFavorite: (SavedStation) -> Unit,
+    webViewProvider: (WebView) -> Unit
+) {
+    val context = LocalContext.current
+    var search by remember { mutableStateOf("") }
+    var pageTitle by remember { mutableStateOf(currentTitle) }
+    val isSaved = favorites.any { it.url == currentPage }
+    var showSleepDialog by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
+    var deleteTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
+    var bulkDeleteTarget by remember { mutableStateOf(false) }
+    if (selectionMode) {
+        BackHandler(onBack = onExitSelection)
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("Radio India", fontWeight = FontWeight.Bold)
+                        Text("Live radio from across India", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onFavoriteCurrent) {
+                        Icon(if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = "Save current page",
+                            tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+            )
+        },
+        bottomBar = {
+            Column {
+                if (playingTitle.isNotBlank()) {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, tonalElevation = 3.dp) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(playingTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text(if (sleepTimerActive) "SLEEP TIMER SET" else "LIVE RADIO",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                            IconButton(onClick = onTogglePlayback) {
+                                Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play or pause")
+                            }
+                            IconButton(onClick = { showSleepDialog = true }) {
+                                Icon(Icons.Filled.Bedtime, "Sleep timer")
+                            }
+                            IconButton(onClick = onStopPlayback) { Icon(Icons.Filled.Close, "Stop") }
+                        }
+                    }
+                }
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                listOf(
+                    Triple("Listen", Icons.Filled.Radio, "Listen"),
+                    Triple("Discover", Icons.Filled.Explore, "Discover"),
+                    Triple("Regions", Icons.Filled.Public, "Regions"),
+                    Triple("Favourites", Icons.Filled.Favorite, "Favourites")
+                ).forEach { (label, icon, route) ->
+                    NavigationBarItem(
+                        selected = tab == route,
+                        onClick = { onTab(route) },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label) }
+                    )
+                }
+                }
+            }
+        }
+    ) { padding ->
+        when (tab) {
+            "Discover" -> DiscoverScreen(
+                modifier = Modifier.padding(padding),
+                stations = discoverStations,
+                query = discoverQuery,
+                onQuery = onDiscoverQuery,
+                regionFilter = discoverRegion,
+                onRegionFilter = onDiscoverRegion,
+                languageFilter = discoverLanguage,
+                onLanguageFilter = onDiscoverLanguage,
+                genreFilter = discoverGenre,
+                onGenreFilter = onDiscoverGenre,
+                sortOrder = discoverSort,
+                onSortOrder = onDiscoverSort,
+                selectionMode = selectionMode,
+                selectedUrls = selectedUrls,
+                onToggleSelected = onToggleSelected,
+                onSelectAll = onSelectAll,
+                onClearSelection = onClearSelection,
+                onExitSelection = onExitSelection,
+                onPlay = onPlayDiscover,
+                onToggleFavorite = onToggleStationFavorite,
+                onEdit = { editTarget = it },
+                onDelete = { deleteTarget = it },
+                onDeleteSelected = { bulkDeleteTarget = true },
+                onImport = onImportStations,
+                onExport = onExportStations
+            )
+            "Regions" -> RegionsScreen(
+                modifier = Modifier.padding(padding),
+                search = search,
+                onSearch = { search = it },
+                onOpen = { onOpen(RADIO_HOME + it) }
+            )
+            "Favourites" -> FavoritesScreen(
+                modifier = Modifier.padding(padding),
+                favorites = favorites,
+                nativeFavorites = nativeFavorites,
+                recentStreams = recentStreams,
+                onOpen = onOpen,
+                onRemove = onRemoveFavorite,
+                onPlayNative = onPlayNativeFavorite,
+                onRemoveNative = onRemoveNativeFavorite,
+                onEditNative = { editTarget = it }
+            )
+            else -> ListenScreen(
+                modifier = Modifier.padding(padding),
+                currentPage = currentPage,
+                currentTitle = currentTitle,
+                onFavorite = onFavoriteCurrent,
+                isSaved = isSaved,
+                playbackMessage = playbackMessage,
+                onAddStream = onAddStream,
+                webViewProvider = webViewProvider,
+                onTitle = onTitleChanged,
+                onPageChanged = onPageChanged
+            )
+        }
+    }
+    if (showSleepDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepDialog = false },
+            title = { Text("Sleep timer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (sleepTimerActive) "A timer is currently active." else "Pause radio playback automatically after:")
+                    listOf(15, 30, 45, 60, 90).forEach { minutes ->
+                        FilledTonalButton(onClick = {
+                            onStartSleepTimer(minutes)
+                            showSleepDialog = false
+                        }, modifier = Modifier.fillMaxWidth()) { Text("$minutes minutes") }
+                    }
+                }
+            },
+            confirmButton = {
+                if (sleepTimerActive) TextButton(onClick = {
+                    onCancelSleepTimer()
+                    showSleepDialog = false
+                }) { Text("Cancel timer") }
+            },
+            dismissButton = { TextButton(onClick = { showSleepDialog = false }) { Text("Close") } }
+        )
+    }
+
+    // v2.5 station management dialogs: edit, single delete, bulk delete.
+    editTarget?.let { target ->
+        EditStationDialog(
+            station = target,
+            onDismiss = { editTarget = null },
+            onSave = { updated -> onEditStation(target, updated) },
+            onDelete = { deleteTarget = target }
+        )
+    }
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete station") },
+            text = {
+                Text("Remove \"${target.title}\" from your catalogue? This also clears its favourite flag and listening history.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteTarget = null
+                    onDeleteStation(target)
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
+    if (bulkDeleteTarget) {
+        AlertDialog(
+            onDismissRequest = { bulkDeleteTarget = false },
+            title = { Text("Delete selected stations") },
+            text = {
+                Text("Remove the ${selectedUrls.size} selected stations from your catalogue? This also clears their favourite flags and listening history.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    bulkDeleteTarget = false
+                    onDeleteSelected()
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { bulkDeleteTarget = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+}
+
+@Composable
+private fun ListenScreen(
+    modifier: Modifier,
+    currentPage: String,
+    currentTitle: String,
+    onFavorite: () -> Unit,
+    isSaved: Boolean,
+    playbackMessage: String,
+    onAddStream: (String, String, String, String, String, String, Boolean) -> Unit,
+    webViewProvider: (WebView) -> Unit,
+    onTitle: (String) -> Unit,
+    onPageChanged: (String) -> Unit
+) {
+    var showStreamDialog by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxSize()) {
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        ) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Tune in to India", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Explore live stations by region", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Now browsing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(currentTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            FilledTonalIconButton(onClick = onFavorite) {
+                Icon(if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Native background player", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(playbackMessage, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            FilledTonalButton(onClick = { showStreamDialog = true }) {
+                Icon(Icons.Filled.Add, null)
+                Spacer(Modifier.width(4.dp))
+                Text("Add stream")
+            }
+        }
+        // Website remains the catalogue and official playback surface. No stream URLs are scraped or re-hosted.
+        AndroidView(
+            modifier = Modifier.fillMaxSize().padding(top = 6.dp),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = true
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            url?.let(onPageChanged)
+                            onTitle(view?.title?.takeIf { it.isNotBlank() } ?: "Radio India")
+                        }
+                        override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                            return !(url?.startsWith("https://www.radioindia.in") == true ||
+                                url?.startsWith("https://radioindia.in") == true)
+                        }
+                    }
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    loadUrl(currentPage)
+                    webViewProvider(this)
+                }
+            },
+            update = { view ->
+                if (view.url != currentPage && currentPage.startsWith(RADIO_HOME)) view.loadUrl(currentPage)
+                webViewProvider(view)
+            }
+        )
+    }
+
+
+    if (showStreamDialog) {
+        AddStationDialog(
+            onDismiss = { showStreamDialog = false },
+            onAdd = onAddStream
+        )
+    }
+
+}
+@Composable
+private fun RegionsScreen(
+    modifier: Modifier,
+    search: String,
+    onSearch: (String) -> Unit,
+    onOpen: (String) -> Unit
+) {
+    val filtered = regionLinks.filter { (name, _) ->
+        name.contains(search, ignoreCase = true) ||
+            regionLanguages[name].orEmpty().contains(search, ignoreCase = true)
+    }
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Text("Explore by region", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Search by state, region or commonly spoken language. Select a region to open its RadioIndia.in directory.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = search, onValueChange = onSearch, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search state or language (e.g. Malayalam)") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { if (search.isNotEmpty()) IconButton(onClick = { onSearch("") }) { Icon(Icons.Filled.Close, null) } },
+            shape = RoundedCornerShape(24.dp), singleLine = true
+        )
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(filtered) { (name, path) ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onOpen(path) },
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.size(42.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.LocationOn, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                            Text(regionLanguages[name].orEmpty(), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoritesScreen(
+    modifier: Modifier,
+    favorites: List<SavedStation>,
+    nativeFavorites: List<NativeStreamStation>,
+    recentStreams: List<NativeStreamStation>,
+    onOpen: (String) -> Unit,
+    onRemove: (SavedStation) -> Unit,
+    onPlayNative: (NativeStreamStation) -> Unit,
+    onRemoveNative: (NativeStreamStation) -> Unit,
+    onEditNative: (NativeStreamStation) -> Unit
+) {
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
+        Text("Your library", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Saved website pages and native streams", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Text("NATIVE STREAM FAVOURITES", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary)
+        if (nativeFavorites.isEmpty()) {
+            Text("No native streams saved yet. Add a permitted stream from Listen.",
+                modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn(modifier = Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(nativeFavorites) { station ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            if (station.artworkUrl.isNotBlank()) {
+                                AsyncImage(model = station.artworkUrl, contentDescription = "${station.title} artwork",
+                                    modifier = Modifier.size(46.dp))
+                            } else {
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(46.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.Radio, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    }
+                                }
+                            }
+                            Column(Modifier.weight(1f).clickable { onPlayNative(station) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(station.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val meta = listOf(station.region, station.language, station.genre)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • ")
+                                if (meta.isNotBlank()) Text(
+                                    meta, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                                Text("Tap to play", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { onRemoveNative(station) }) {
+                                Icon(Icons.Filled.Star, contentDescription = "Remove ${station.title} from favourites",
+                                    tint = MaterialTheme.colorScheme.tertiary)
+                            }
+                            Box {
+                                var menuOpen by remember { mutableStateOf(false) }
+                                IconButton(onClick = { menuOpen = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Manage ${station.title}")
+                                }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Edit details") },
+                                        leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                        onClick = { menuOpen = false; onEditNative(station) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Remove from favourites") },
+                                        leadingIcon = { Icon(Icons.Filled.StarBorder, null) },
+                                        onClick = { menuOpen = false; onRemoveNative(station) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("RECENTLY PLAYED", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary)
+        if (recentStreams.isEmpty()) {
+            Text("Your recently played native streams will appear here.",
+                modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn(modifier = Modifier.heightIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(recentStreams) { station ->
+                    ListItem(
+                        headlineContent = { Text(station.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text("Recently played") },
+                        leadingContent = {
+                            if (station.artworkUrl.isNotBlank()) AsyncImage(
+                                model = station.artworkUrl, contentDescription = "${station.title} artwork",
+                                modifier = Modifier.size(42.dp)
+                            ) else Icon(Icons.Filled.History, null)
+                        },
+                        modifier = Modifier.clickable { onPlayNative(station) }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("SAVED RADIOINDIA.IN PAGES", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary)
+        if (favorites.isEmpty()) {
+            Text("No website pages saved yet.", modifier = Modifier.padding(vertical = 10.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+                items(favorites) { item ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Language, null, tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f).clickable { onOpen(item.url) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(item.url.removePrefix(RADIO_HOME), style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
+                            IconButton(onClick = { onRemove(item) }) { Icon(Icons.Filled.DeleteOutline, "Remove page") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
