@@ -56,6 +56,45 @@ import org.json.JSONObject
 
 private const val RADIO_HOME = "https://www.radioindia.in"
 
+/**
+ * v2.6: website sources embedded through the WebView. Each source keeps its
+ * own host allow-list; navigation outside those hosts is blocked. Stream
+ * URLs are never scraped from these sites — they remain playback surfaces.
+ */
+data class WebSource(
+    val id: String,
+    val label: String,
+    val home: String,
+    val hosts: List<String>
+)
+
+private val WEB_SOURCES = listOf(
+    WebSource(
+        id = "radioindia",
+        label = "RadioIndia.in",
+        home = RADIO_HOME,
+        hosts = listOf("www.radioindia.in", "radioindia.in")
+    ),
+    WebSource(
+        id = "radiosindia",
+        label = "RadiosIndia.com",
+        home = "https://radiosindia.com",
+        hosts = listOf("radiosindia.com", "www.radiosindia.com")
+    )
+)
+
+/** True when the URL belongs to one of the embedded website sources. */
+private fun isAllowedWebUrl(url: String): Boolean {
+    val host = Uri.parse(url).host ?: return false
+    return WEB_SOURCES.any { source ->
+        source.hosts.any { it.equals(host, ignoreCase = true) }
+    }
+}
+
+/** Compact, human-readable URL for list rows (strips the scheme). */
+private fun prettyUrl(url: String): String =
+    url.removePrefix("https://").removePrefix("http://")
+
 data class SavedStation(val title: String, val url: String)
 
 private val regionLanguages = mapOf(
@@ -115,7 +154,10 @@ class MainActivity : ComponentActivity() {
     private var playingTitle by mutableStateOf("")
     private var isPlaying by mutableStateOf(false)
     private var playbackMessage by mutableStateOf("Add a broadcaster-authorized stream URL for native background playback.")
-    private var currentPage by mutableStateOf(RADIO_HOME)
+    private var activeSourceId by mutableStateOf(WEB_SOURCES.first().id)
+    private val activeSource: WebSource
+        get() = WEB_SOURCES.firstOrNull { it.id == activeSourceId } ?: WEB_SOURCES.first()
+    private var currentPage by mutableStateOf(WEB_SOURCES.first().home)
     private var currentTitle by mutableStateOf("Radio India")
     private var favorites by mutableStateOf<List<SavedStation>>(emptyList())
     private var nativeFavorites by mutableStateOf<List<NativeStreamStation>>(emptyList())
@@ -142,7 +184,11 @@ class MainActivity : ComponentActivity() {
         favorites = readFavorites()
         migrateLegacyNativeStations()
         loadNativeStations()
-        currentPage = savedInstanceState?.getString("currentUrl") ?: RADIO_HOME
+        activeSourceId = savedInstanceState?.getString("activeSource")
+            ?: prefs.getString("active_source", WEB_SOURCES.first().id)
+            ?: WEB_SOURCES.first().id
+        currentPage = savedInstanceState?.getString("currentUrl") ?: activeSource.home
+        if (!isAllowedWebUrl(currentPage)) currentPage = activeSource.home
         connectPlaybackController()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -159,6 +205,9 @@ class MainActivity : ComponentActivity() {
                     playingTitle = playingTitle,
                     isPlaying = isPlaying,
                     playbackMessage = playbackMessage,
+                    sources = WEB_SOURCES,
+                    activeSourceId = activeSourceId,
+                    onSourceChange = { switchSource(it) },
                     onAddStream = { title, url, artwork, region, language, genre, save ->
                         playAuthorizedStream(title, url, save, artwork, region, language, genre)
                     },
@@ -553,6 +602,17 @@ class MainActivity : ComponentActivity() {
         mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
     }
 
+    /** v2.6: switches the embedded website between the supported sources. */
+    private fun switchSource(sourceId: String) {
+        val source = WEB_SOURCES.firstOrNull { it.id == sourceId } ?: return
+        if (source.id == activeSourceId) return
+        activeSourceId = source.id
+        prefs.edit().putString("active_source", source.id).apply()
+        currentPage = source.home
+        currentTitle = source.label
+        webView?.loadUrl(source.home)
+    }
+
     private fun openPage(url: String) {
         currentPage = url
         activeTab = "Listen"
@@ -561,7 +621,7 @@ class MainActivity : ComponentActivity() {
 
     private fun toggleCurrentFavorite() {
         val url = currentPage
-        if (!url.startsWith(RADIO_HOME)) return
+        if (!isAllowedWebUrl(url)) return
         val match = favorites.firstOrNull { it.url == url }
         favorites = if (match != null) favorites.filterNot { it.url == url }
         else listOf(SavedStation(currentTitle.ifBlank { "Radio station" }, url)) + favorites
@@ -588,6 +648,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("activeSource", activeSourceId)
         outState.putString("currentUrl", webView?.url ?: currentPage)
         super.onSaveInstanceState(outState)
     }
@@ -635,6 +696,9 @@ private fun RadioIndiaApp(
     playingTitle: String,
     isPlaying: Boolean,
     playbackMessage: String,
+    sources: List<WebSource>,
+    activeSourceId: String,
+    onSourceChange: (String) -> Unit,
     onAddStream: (String, String, String, String, String, String, Boolean) -> Unit,
     nativeFavorites: List<NativeStreamStation>,
     recentStreams: List<NativeStreamStation>,
@@ -802,6 +866,9 @@ private fun RadioIndiaApp(
                 modifier = Modifier.padding(padding),
                 currentPage = currentPage,
                 currentTitle = currentTitle,
+                sources = sources,
+                activeSourceId = activeSourceId,
+                onSourceChange = onSourceChange,
                 onFavorite = onFavoriteCurrent,
                 isSaved = isSaved,
                 playbackMessage = playbackMessage,
@@ -885,11 +952,15 @@ private fun RadioIndiaApp(
 
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ListenScreen(
     modifier: Modifier,
     currentPage: String,
     currentTitle: String,
+    sources: List<WebSource>,
+    activeSourceId: String,
+    onSourceChange: (String) -> Unit,
     onFavorite: () -> Unit,
     isSaved: Boolean,
     playbackMessage: String,
@@ -915,8 +986,25 @@ private fun ListenScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Tune in to India", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("Explore live stations by region", style = MaterialTheme.typography.bodyMedium,
+                    Text("Two live radio directories in one player", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+        }
+        // v2.6: switch between the embedded website sources (RadioIndia.in / RadiosIndia.com).
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Text("Website source", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                sources.forEachIndexed { index, source ->
+                    SegmentedButton(
+                        selected = source.id == activeSourceId,
+                        onClick = { onSourceChange(source.id) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = sources.size)
+                    ) {
+                        Text(source.label)
+                    }
                 }
             }
         }
@@ -946,7 +1034,7 @@ private fun ListenScreen(
                 Text("Add stream")
             }
         }
-        // Website remains the catalogue and official playback surface. No stream URLs are scraped or re-hosted.
+        // Websites remain the catalogue and official playback surfaces. No stream URLs are scraped or re-hosted.
         AndroidView(
             modifier = Modifier.fillMaxSize().padding(top = 6.dp),
             factory = { ctx ->
@@ -961,8 +1049,8 @@ private fun ListenScreen(
                             onTitle(view?.title?.takeIf { it.isNotBlank() } ?: "Radio India")
                         }
                         override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                            return !(url?.startsWith("https://www.radioindia.in") == true ||
-                                url?.startsWith("https://radioindia.in") == true)
+                            // Only pages hosted by the embedded sources may load.
+                            return url?.let { !isAllowedWebUrl(it) } ?: true
                         }
                     }
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -971,7 +1059,7 @@ private fun ListenScreen(
                 }
             },
             update = { view ->
-                if (view.url != currentPage && currentPage.startsWith(RADIO_HOME)) view.loadUrl(currentPage)
+                if (view.url != currentPage && isAllowedWebUrl(currentPage)) view.loadUrl(currentPage)
                 webViewProvider(view)
             }
         )
@@ -1000,7 +1088,7 @@ private fun RegionsScreen(
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(12.dp))
         Text("Explore by region", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Search by state, region or commonly spoken language. Select a region to open its RadioIndia.in directory.", style = MaterialTheme.typography.bodyMedium,
+        Text("Search by state, region or commonly spoken language. Select a region to open its RadioIndia.in directory. RadiosIndia.com can be opened with the source switcher on the Listen tab.", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(
@@ -1143,7 +1231,7 @@ private fun FavoritesScreen(
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text("SAVED RADIOINDIA.IN PAGES", style = MaterialTheme.typography.labelLarge,
+        Text("SAVED WEBSITE PAGES", style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary)
         if (favorites.isEmpty()) {
             Text("No website pages saved yet.", modifier = Modifier.padding(vertical = 10.dp),
@@ -1157,7 +1245,7 @@ private fun FavoritesScreen(
                             Icon(Icons.Filled.Language, null, tint = MaterialTheme.colorScheme.primary)
                             Column(Modifier.weight(1f).clickable { onOpen(item.url) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
                                 Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(item.url.removePrefix(RADIO_HOME), style = MaterialTheme.typography.labelSmall,
+                                Text(prettyUrl(item.url), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
                             IconButton(onClick = { onRemove(item) }) { Icon(Icons.Filled.DeleteOutline, "Remove page") }
