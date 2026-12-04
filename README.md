@@ -1,12 +1,22 @@
-# Radio India Smart Player — Material You + Room + Media3 (v2.6)
+# Radio India Smart Player — Material You + Room + Media3 (v2.7)
 
-## What's new in v2.6 — Second website source: RadiosIndia.com
+## What's new in v2.7 — Playback & Stability
+- **One-tap retry after a stream failure**: when a live stream drops or fails to load, the mini-player's play button turns into a **reconnect** button that replays the last stream (prepare + play). The error message names the error and points at the retry button.
+- **Playback health in the mini-player**: the status line now shows **STREAM OFFLINE** / **BUFFERING** / **SLEEP TIMER SET** / **LIVE RADIO** based on the actual player state instead of a static label.
+- **Continue listening**: the Listen tab shows a resume chip for the most recently played native stream — one tap reconnects you to the station you listened to last, even after an app restart (remembered locally in SharedPreferences).
+- **Playback service hardening** (`RadioPlaybackService`):
+  - Media **audio attributes with automatic audio-focus handling** — the stream now ducks or pauses correctly against calls, navigation prompts and other media apps.
+  - **Pause on becoming noisy** — playback pauses when headphones are unplugged instead of blasting from the speaker.
+  - **Network wake mode** — a partial wake lock is held while buffering so live streams keep playing with the screen off.
+  - **Clean task removal** — the service stops itself when the app task is swiped away and nothing is playing.
+- App version updated to 2.7 (versionCode 9). No database schema change and no new permissions — the upgrade from v2.6 is a plain app update.
+
+## What was in v2.6 — Second website source: RadiosIndia.com
 - **RadiosIndia.com is now embedded alongside RadioIndia.in.** The Listen tab has a **Website source** switcher (Material 3 segmented buttons) to move between the two directories; the choice is remembered across app restarts and restored after process death.
 - Both sites keep their own host allow-list: navigation stays inside RadioIndia.in / RadiosIndia.com (with and without `www`), and every other link is blocked from loading in the WebView.
 - No deep links are hard-coded for RadiosIndia.com — its category URLs are not stable, so the app opens its home page and you browse categories within the site itself.
 - **Website favourites now work for pages from either source** (previously only RadioIndia.in pages could be saved), and the Favourites list shows the full host + path so both sources are distinguishable.
 - The Regions tab still deep-links into RadioIndia.in's per-state directories and points to the Listen source switcher for RadiosIndia.com.
-- App version updated to 2.6 (versionCode 8). No database schema change and no new permissions — the upgrade from v2.5 is a plain app update.
 
 ## What was in v2.5 — Station Management
 - **Edit any station**: name, stream URL, artwork URL, region, language and genre can all be updated from Discover or Favourites (station overflow menu → **Edit details**). The favourite flag and listening history are preserved; changing the stream URL merges into the destination row and removes the old entry.
@@ -44,24 +54,24 @@
 Listening history (`lastPlayedAt`) is device-local and never exported, so imports never distort the receiving device's Recently played ordering.
 
 ## Data and privacy
-Station names, direct stream URLs, artwork URLs, region, language, genre, favourite state and last-played timestamps are stored locally in Room. They are not uploaded by this app. Export only happens when you choose a file through the system picker; import only reads files you pick.
+Station names, direct stream URLs, artwork URLs, region, language, genre, favourite state and last-played timestamps are stored locally in Room. They are not uploaded by this app. Export only happens when you choose a file through the system picker; import only reads files you pick. The last-played station remembered for the resume chip is also device-local.
 
 ## Website boundary (RadioIndia.in & RadiosIndia.com)
 RadioIndia.in and RadiosIndia.com are embedded as directories and website playback surfaces through the WebView. The app does not scrape station listings from either site, extract stream URLs, proxy audio or rehost third-party broadcasts — navigation is limited to each site's own hosts, and both sites play audio in their own player inside the WebView. Native catalogue listings are built only from user-added authorized streams, imported files you choose, or a permitted API/feed if one becomes available in a future version.
 
-## Upgrade notes (v2.5 → v2.6)
-- No schema change: database stays at schema version 2, so the upgrade from v2.5 is a plain app update (coming from v2.3/v2.4, `MIGRATION_1_2` still applies).
-- Website favourites saved in earlier versions keep working; only RadioIndia.in pages could be saved before v2.6, and rows now show the full host + path.
-- The previously active website source is restored on start; default remains RadioIndia.in.
+## Upgrade notes (v2.6 → v2.7)
+- No schema change: database stays at schema version 2, so the upgrade from v2.6 is a plain app update (coming from v2.3/v2.4, `MIGRATION_1_2` still applies).
+- No new permissions. The v2.7 behaviour changes live entirely inside the playback service and the player wiring.
+- If a stream was playing when v2.6 was last used, the new resume chip appears on the Listen tab after the update.
 
 ## Build
 1. Open in Android Studio with Android SDK 35.
 2. Sync Gradle. Dependencies: Room 2.6.1, KSP 2.0.21-1.0.28, Coil Compose 2.7.0, Media3 1.11.1 and activity-compose 1.10.0 (SAF result APIs).
 3. Build via **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-4. Test: switch website sources on Listen and confirm the WebView loads each site; open a few links inside each site and confirm external links stay blocked; save a favourite from each source and reopen it from Favourites.
+4. Test: play a stream and turn off the screen (wake mode); unplug headphones mid-playback (auto-pause); enter airplane mode to fail a stream and use the reconnect button; kill the app and reopen it to see the Continue listening chip; place a call during playback (audio focus ducking).
 
 ## Remaining work
 - Full Gradle build and physical-device QA have not been run in this environment; build the project in Android Studio and fix any compilation issues that surface.
-- Add a licensed/authorized station catalogue and metadata refresh (planned for v2.7).
+- Add a licensed/authorized station catalogue and metadata refresh (planned for a future version — blocked on a permitted feed).
 
 This independent app is not affiliated with RadioIndia.in, RadiosIndia.com or any broadcaster.
