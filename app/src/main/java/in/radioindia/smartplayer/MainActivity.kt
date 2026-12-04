@@ -153,6 +153,11 @@ class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var playingTitle by mutableStateOf("")
     private var isPlaying by mutableStateOf(false)
+    // v2.7: playback health state for the mini-player indicator and retry.
+    private var isBuffering by mutableStateOf(false)
+    private var streamFailed by mutableStateOf(false)
+    private var lastMediaItem: MediaItem? = null
+    private var resumeStation by mutableStateOf<NativeStreamStation?>(null)
     private var playbackMessage by mutableStateOf("Add a broadcaster-authorized stream URL for native background playback.")
     private var activeSourceId by mutableStateOf(WEB_SOURCES.first().id)
     private val activeSource: WebSource
@@ -182,6 +187,7 @@ class MainActivity : ComponentActivity() {
         prefs = getSharedPreferences("radioindia_player", MODE_PRIVATE)
         stationDao = StationDatabase.get(this).stationDao()
         favorites = readFavorites()
+        resumeStation = readResumeStation()
         migrateLegacyNativeStations()
         loadNativeStations()
         activeSourceId = savedInstanceState?.getString("activeSource")
@@ -204,6 +210,8 @@ class MainActivity : ComponentActivity() {
                     favorites = favorites,
                     playingTitle = playingTitle,
                     isPlaying = isPlaying,
+                    isBuffering = isBuffering,
+                    streamFailed = streamFailed,
                     playbackMessage = playbackMessage,
                     sources = WEB_SOURCES,
                     activeSourceId = activeSourceId,
@@ -265,6 +273,11 @@ class MainActivity : ComponentActivity() {
                     onPlayDiscover = {
                         playAuthorizedStream(it.title, it.url, false, it.artworkUrl, it.region, it.language, it.genre)
                     },
+                    resumeStation = resumeStation,
+                    onPlayResume = {
+                        playAuthorizedStream(it.title, it.url, false, it.artworkUrl, it.region, it.language, it.genre)
+                    },
+                    onRetryStream = { retryLastStream() },
                     sleepTimerActive = sleepTimerActive,
                     onStartSleepTimer = { startSleepTimer(it) },
                     onCancelSleepTimer = { cancelSleepTimer() },
@@ -305,20 +318,30 @@ class MainActivity : ComponentActivity() {
             try {
                 mediaController = controllerFuture?.get()
                 mediaController?.addListener(object : Player.Listener {
-                    override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+                    override fun onIsPlayingChanged(playing: Boolean) {
+                        isPlaying = playing
+                        if (playing) streamFailed = false
+                    }
                     override fun onMediaMetadataChanged(metadata: MediaMetadata) {
                         playingTitle = metadata.title?.toString().orEmpty()
                     }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         val detail = error.cause?.localizedMessage?.take(100)
-                        playbackMessage = "Could not play this stream (${error.errorCodeName}). " +
-                            (detail ?: "Check the URL, network and broadcaster availability.")
+                        streamFailed = true
+                        isBuffering = false
                         isPlaying = false
+                        playbackMessage = "Could not play this stream (${error.errorCodeName}). " +
+                            (detail ?: "Check the URL, network and broadcaster availability.") +
+                            " Tap the retry button to reconnect."
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
+                        isBuffering = playbackState == Player.STATE_BUFFERING
                         playbackMessage = when (playbackState) {
                             Player.STATE_BUFFERING -> "Buffering live audio…"
-                            Player.STATE_READY -> if (mediaController?.isPlaying == true) "Playing live radio." else "Stream ready."
+                            Player.STATE_READY -> {
+                                streamFailed = false
+                                if (mediaController?.isPlaying == true) "Playing live radio." else "Stream ready."
+                            }
                             Player.STATE_ENDED -> "This stream has ended."
                             else -> playbackMessage
                         }
@@ -522,6 +545,20 @@ class MainActivity : ComponentActivity() {
         }
     } catch (_: Exception) { emptyList() }
 
+    /** v2.7: last played station remembered across restarts for the resume chip. */
+    private fun readResumeStation(): NativeStreamStation? {
+        val url = prefs.getString("last_station_url", null) ?: return null
+        if (!url.startsWith("https://")) return null
+        return NativeStreamStation(
+            title = prefs.getString("last_station_title", "").orEmpty(),
+            url = url,
+            artworkUrl = prefs.getString("last_station_artwork", "").orEmpty(),
+            region = prefs.getString("last_station_region", "").orEmpty(),
+            language = prefs.getString("last_station_language", "").orEmpty(),
+            genre = prefs.getString("last_station_genre", "").orEmpty()
+        )
+    }
+
     private fun playAuthorizedStream(
         title: String,
         url: String,
@@ -549,11 +586,32 @@ class MainActivity : ComponentActivity() {
             .setArtist("Radio India • Live radio")
             .apply { if (artwork != null) setArtworkUri(artwork) }
             .build()
-        controller.setMediaItem(MediaItem.Builder().setUri(parsed).setMediaMetadata(metadata).build())
+        val item = MediaItem.Builder().setUri(parsed).setMediaMetadata(metadata).build()
+        controller.setMediaItem(item)
         controller.prepare()
         controller.play()
+        lastMediaItem = item
+        streamFailed = false
         playingTitle = title.trim()
         playbackMessage = "Connecting to ${title.trim()}…"
+        // v2.7: remember the stream so the Listen tab can offer to resume it.
+        val station = NativeStreamStation(
+            title = title.trim(),
+            url = parsed.toString(),
+            artworkUrl = artwork?.toString().orEmpty(),
+            region = region.trim(),
+            language = language.trim(),
+            genre = genre.trim()
+        )
+        resumeStation = station
+        prefs.edit()
+            .putString("last_station_title", station.title)
+            .putString("last_station_url", station.url)
+            .putString("last_station_artwork", station.artworkUrl)
+            .putString("last_station_region", station.region)
+            .putString("last_station_language", station.language)
+            .putString("last_station_genre", station.genre)
+            .apply()
         lifecycleScope.launch(Dispatchers.IO) {
             val existing = stationDao.findByUrl(parsed.toString())
             stationDao.upsert(
@@ -600,6 +658,25 @@ class MainActivity : ComponentActivity() {
 
     private fun togglePlayback() {
         mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
+    }
+
+    /** v2.7: one-tap reconnect for the most recent stream after a failure. */
+    private fun retryLastStream() {
+        val item = lastMediaItem
+        val controller = mediaController
+        if (item == null) {
+            playbackMessage = "No stream to retry yet. Add a stream or pick a station first."
+            return
+        }
+        if (controller == null) {
+            playbackMessage = "Player is starting. Please try again shortly."
+            return
+        }
+        controller.setMediaItem(item)
+        controller.prepare()
+        controller.play()
+        streamFailed = false
+        playbackMessage = "Reconnecting to ${playingTitle.ifBlank { item.mediaMetadata.title?.toString().orEmpty() }}…"
     }
 
     /** v2.6: switches the embedded website between the supported sources. */
@@ -695,6 +772,8 @@ private fun RadioIndiaApp(
     favorites: List<SavedStation>,
     playingTitle: String,
     isPlaying: Boolean,
+    isBuffering: Boolean,
+    streamFailed: Boolean,
     playbackMessage: String,
     sources: List<WebSource>,
     activeSourceId: String,
@@ -728,6 +807,9 @@ private fun RadioIndiaApp(
     onImportStations: () -> Unit,
     onExportStations: () -> Unit,
     onPlayDiscover: (NativeStreamStation) -> Unit,
+    resumeStation: NativeStreamStation?,
+    onPlayResume: (NativeStreamStation) -> Unit,
+    onRetryStream: () -> Unit,
     sleepTimerActive: Boolean,
     onStartSleepTimer: (Int) -> Unit,
     onCancelSleepTimer: () -> Unit,
@@ -785,12 +867,25 @@ private fun RadioIndiaApp(
                             Column(Modifier.weight(1f)) {
                                 Text(playingTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                                Text(if (sleepTimerActive) "SLEEP TIMER SET" else "LIVE RADIO",
+                                // v2.7: live playback health in the mini-player.
+                                Text(
+                                    when {
+                                        streamFailed -> "STREAM OFFLINE"
+                                        isBuffering -> "BUFFERING…"
+                                        sleepTimerActive -> "SLEEP TIMER SET"
+                                        else -> "LIVE RADIO"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
                             }
-                            IconButton(onClick = onTogglePlayback) {
-                                Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play or pause")
+                            IconButton(onClick = if (streamFailed) onRetryStream else onTogglePlayback) {
+                                Icon(
+                                    if (streamFailed) Icons.Filled.Refresh
+                                    else if (isPlaying) Icons.Filled.Pause
+                                    else Icons.Filled.PlayArrow,
+                                    if (streamFailed) "Reconnect stream" else "Play or pause"
+                                )
                             }
                             IconButton(onClick = { showSleepDialog = true }) {
                                 Icon(Icons.Filled.Bedtime, "Sleep timer")
@@ -869,6 +964,8 @@ private fun RadioIndiaApp(
                 sources = sources,
                 activeSourceId = activeSourceId,
                 onSourceChange = onSourceChange,
+                resumeStation = resumeStation,
+                onPlayResume = onPlayResume,
                 onFavorite = onFavoriteCurrent,
                 isSaved = isSaved,
                 playbackMessage = playbackMessage,
@@ -961,6 +1058,8 @@ private fun ListenScreen(
     sources: List<WebSource>,
     activeSourceId: String,
     onSourceChange: (String) -> Unit,
+    resumeStation: NativeStreamStation?,
+    onPlayResume: (NativeStreamStation) -> Unit,
     onFavorite: () -> Unit,
     isSaved: Boolean,
     playbackMessage: String,
@@ -1005,6 +1104,27 @@ private fun ListenScreen(
                     ) {
                         Text(source.label)
                     }
+                }
+            }
+        }
+        // v2.7: one tap back into the most recently played native stream.
+        resumeStation?.let { station ->
+            Card(
+                onClick = { onPlayResume(station) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.PlayCircle, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Continue listening", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text(station.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
         }
