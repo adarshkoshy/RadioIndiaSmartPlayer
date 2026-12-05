@@ -1,6 +1,7 @@
 package `in`.radioindia.smartplayer
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.annotation.SuppressLint
 import android.os.Bundle
@@ -67,7 +68,8 @@ private const val RADIO_HOME = "https://www.radioindia.in"
  */
 private val WEB_SOURCES = listOf(
     WebSource("radioindia", "RadioIndia.in", RADIO_HOME, listOf("www.radioindia.in", "radioindia.in")),
-    WebSource("radiosindia", "RadiosIndia.com", "https://radiosindia.com", listOf("radiosindia.com", "www.radiosindia.com"))
+    WebSource("radiosindia", "RadiosIndia.com", "https://radiosindia.com", listOf("radiosindia.com", "www.radiosindia.com")),
+    WebSource("onlineradiofm", "OnlineRadioFM.in", "https://onlineradiofm.in/stations", listOf("onlineradiofm.in", "www.onlineradiofm.in"))
 )
 
 private var allowedWebSources: List<WebSource> = WEB_SOURCES
@@ -158,6 +160,7 @@ class MainActivity : ComponentActivity() {
     private var mediaController: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var playingTitle by mutableStateOf("")
+    private var playingArtworkUrl by mutableStateOf("")
     private var isPlaying by mutableStateOf(false)
     // v2.7: playback health state for the mini-player indicator and retry.
     private var isBuffering by mutableStateOf(false)
@@ -256,6 +259,7 @@ class MainActivity : ComponentActivity() {
                     onCloseCatalog = { catalogViewOpen = false },
                     favorites = favorites,
                     playingTitle = playingTitle,
+                    playingArtworkUrl = playingArtworkUrl,
                     isPlaying = isPlaying,
                     isBuffering = isBuffering,
                     streamFailed = streamFailed,
@@ -688,6 +692,7 @@ class MainActivity : ComponentActivity() {
         lastMediaItem = item
         streamFailed = false
         playingTitle = title.trim()
+        playingArtworkUrl = artwork?.toString().orEmpty()
         playbackMessage = "Connecting to ${title.trim()}…"
         // v2.7: remember the stream so the Listen tab can offer to resume it.
         val station = NativeStreamStation(
@@ -799,12 +804,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closeNowPlaying() {
-        mediaController?.run { pause(); clearMediaItems() }
+        mediaController?.run {
+            playWhenReady = false
+            stop()
+            clearMediaItems()
+        }
+        catalogWebView?.let(WebCatalog::stopMedia)
+        regionCatalogViews.values.forEach(WebCatalog::stopMedia)
+        favoritePreloadViews.values.forEach(WebCatalog::stopMedia)
         lastMediaItem = null
         resolvedStreamCandidates = emptyList()
         resolvedStreamCandidateIndex = 0
         activeFavoritePageUrl = null
         playingTitle = ""
+        playingArtworkUrl = ""
         isPlaying = false
         isBuffering = false
         streamFailed = false
@@ -833,6 +846,7 @@ class MainActivity : ComponentActivity() {
             val station = favoritePreloadQueue.removeFirst()
             if (station.url in preloadedFavoriteStreams || !station.genre.startsWith("directory-page:")) continue
             val sourceId = station.genre.removePrefix("directory-page:")
+            if (sourceId == "onlineradiofm") continue
             val source = enabledSources.firstOrNull { it.id == sourceId && it.enabled } ?: continue
             val hosts = enabledSources.filter { it.enabled }.flatMap { it.hosts }.distinct()
             val view = favoritePreloadViews[sourceId] ?: WebCatalog.create(
@@ -893,7 +907,7 @@ class MainActivity : ComponentActivity() {
 
     /** v2.6: switches the embedded website between the supported sources. */
     private fun switchSource(sourceId: String) {
-        val source = WEB_SOURCES.firstOrNull { it.id == sourceId } ?: return
+        val source = enabledSources.firstOrNull { it.id == sourceId && it.enabled } ?: return
         if (source.id == activeSourceId) return
         activeSourceId = source.id
         prefs.edit().putString("active_source", source.id).apply()
@@ -1116,6 +1130,7 @@ class MainActivity : ComponentActivity() {
         activeFavoritePageUrl = station.url
         if (station.genre.startsWith("directory-page:") || station.genre.startsWith("directory:")) {
             val sourceId = station.genre.removePrefix("directory-page:").removePrefix("directory:")
+            if (sourceId == "onlineradiofm") { openDirectoryStation(station.url); return }
             val cached = preloadedFavoriteStreams[station.url].orEmpty()
             if (cached.isNotEmpty()) {
                 resolvedStreamCandidates = cached
@@ -1131,6 +1146,15 @@ class MainActivity : ComponentActivity() {
                 station.genre, allowHttpStream = station.genre.startsWith("directory-stream:")
             )
         }
+    }
+
+    private fun openDirectoryStation(url: String) {
+        if (!isAllowedWebUrl(url)) {
+            catalogStatus = "This station page is outside the enabled directory sources."
+            return
+        }
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { catalogStatus = "No browser is available to open this station page." }
     }
 
     private fun saveWebFavorite(station: WebStation) {
@@ -1163,6 +1187,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playWebStation(station: WebStation) {
+        if (station.sourceId == "onlineradiofm") { openDirectoryStation(station.pageUrl); return }
         activeFavoritePageUrl = station.pageUrl.takeIf { nativeFavorites.any { saved -> saved.url == it } }
         val cached = preloadedFavoriteStreams[station.pageUrl].orEmpty()
         if (cached.isNotEmpty()) {
@@ -1263,6 +1288,7 @@ private fun RadioIndiaApp(
     currentPage: String,
     favorites: List<SavedStation>,
     playingTitle: String,
+    playingArtworkUrl: String,
     isPlaying: Boolean,
     isBuffering: Boolean,
     streamFailed: Boolean,
@@ -1349,6 +1375,7 @@ private fun RadioIndiaApp(
     var pageTitle by remember { mutableStateOf(currentTitle) }
     val isSaved = favorites.any { it.url == currentPage }
     var showSleepDialog by remember { mutableStateOf(false) }
+    var showExpandedPlayer by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
     var deleteTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
@@ -1385,7 +1412,8 @@ private fun RadioIndiaApp(
         bottomBar = {
             Column {
                 if (playingTitle.isNotBlank()) {
-                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, tonalElevation = 3.dp) {
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, tonalElevation = 3.dp,
+                        modifier = Modifier.fillMaxWidth().clickable { showExpandedPlayer = true }) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -1612,6 +1640,73 @@ private fun RadioIndiaApp(
             },
             dismissButton = { TextButton(onClick = { showSleepDialog = false }) { Text("Close") } }
         )
+    }
+
+    if (showExpandedPlayer) {
+        Dialog(onDismissRequest = { showExpandedPlayer = false }) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("NOW PLAYING", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { showExpandedPlayer = false }) {
+                            Icon(Icons.Filled.ExpandMore, "Collapse player")
+                        }
+                    }
+                    if (playingArtworkUrl.isNotBlank()) {
+                        AsyncImage(model = playingArtworkUrl, contentDescription = "$playingTitle artwork",
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                    } else {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(
+                            MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(20.dp)),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.GraphicEq, null, modifier = Modifier.size(88.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                    }
+                    Text(playingTitle, style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(when { streamFailed -> "STREAM OFFLINE"; isBuffering -> "BUFFERING…"; isPlaying -> "LIVE RADIO"; else -> "PAUSED" },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onPreviousFavorite) {
+                            Icon(Icons.Filled.SkipPrevious, "Previous favourite station", modifier = Modifier.size(34.dp))
+                        }
+                        FilledIconButton(onClick = if (streamFailed) onRetryStream else onTogglePlayback,
+                            modifier = Modifier.size(64.dp)) {
+                            Icon(if (streamFailed) Icons.Filled.Refresh else if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                if (streamFailed) "Reconnect" else if (isPlaying) "Pause" else "Play",
+                                modifier = Modifier.size(34.dp))
+                        }
+                        IconButton(onClick = onNextFavorite) {
+                            Icon(Icons.Filled.SkipNext, "Next favourite station", modifier = Modifier.size(34.dp))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = { onOpenEqualizer(); showEqualizer = true }) {
+                            Icon(Icons.Filled.Tune, null); Spacer(Modifier.width(6.dp)); Text("Equalizer")
+                        }
+                        TextButton(onClick = { showSleepDialog = true }) {
+                            Icon(Icons.Filled.Bedtime, null); Spacer(Modifier.width(6.dp)); Text("Sleep timer")
+                        }
+                        TextButton(onClick = { onStopPlayback(); showExpandedPlayer = false }) {
+                            Icon(Icons.Filled.Close, null); Spacer(Modifier.width(6.dp)); Text("Stop")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // v2.8: equalizer dialog opened from the mini-player. v2.9 adds sound boost.
