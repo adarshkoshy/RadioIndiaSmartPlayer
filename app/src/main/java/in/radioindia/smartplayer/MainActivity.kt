@@ -1198,6 +1198,7 @@ class MainActivity : ComponentActivity() {
         onlineRadioActive = true
         onlineRadioPageUrl = url
         onlineRadioStationTitle = title
+        activeFavoritePageUrl = nativeFavorites.firstOrNull { it.url == url }?.url
         activeTab = "OnlineRadio"
         playingTitle = if (showNowPlaying) title else ""
         playingArtworkUrl = ""
@@ -1605,23 +1606,25 @@ private fun RadioIndiaApp(
                                     expanded = showPlayerActions,
                                     onDismissRequest = { showPlayerActions = false }
                                 ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Equalizer") },
-                                        leadingIcon = { Icon(Icons.Filled.Tune, null) },
-                                        onClick = {
-                                            showPlayerActions = false
-                                            onOpenEqualizer()
-                                            showEqualizer = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(if (sleepTimerActive) "Sleep timer is set" else "Sleep timer") },
-                                        leadingIcon = { Icon(Icons.Filled.Bedtime, null) },
-                                        onClick = {
-                                            showPlayerActions = false
-                                            showSleepDialog = true
-                                        }
-                                    )
+                                    if (!onlineRadioActive) {
+                                        DropdownMenuItem(
+                                            text = { Text("Equalizer") },
+                                            leadingIcon = { Icon(Icons.Filled.Tune, null) },
+                                            onClick = {
+                                                showPlayerActions = false
+                                                onOpenEqualizer()
+                                                showEqualizer = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(if (sleepTimerActive) "Sleep timer is set" else "Sleep timer") },
+                                            leadingIcon = { Icon(Icons.Filled.Bedtime, null) },
+                                            onClick = {
+                                                showPlayerActions = false
+                                                showSleepDialog = true
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text("Stop playback") },
                                         leadingIcon = { Icon(Icons.Filled.Stop, null) },
@@ -1859,7 +1862,7 @@ private fun RadioIndiaApp(
                     }
                     Text(playingTitle, style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(when { streamFailed -> "STREAM OFFLINE"; isBuffering -> "BUFFERING…"; isPlaying -> "LIVE RADIO"; else -> "PAUSED" },
+                    Text(when { onlineRadioActive -> "ONLINE RADIOFM • WEBSITE PLAYER"; streamFailed -> "STREAM OFFLINE"; isBuffering -> "BUFFERING…"; isPlaying -> "LIVE RADIO"; else -> "PAUSED" },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1878,11 +1881,13 @@ private fun RadioIndiaApp(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        TextButton(onClick = { onOpenEqualizer(); showEqualizer = true }) {
-                            Icon(Icons.Filled.Tune, null); Spacer(Modifier.width(6.dp)); Text("Equalizer")
-                        }
-                        TextButton(onClick = { showSleepDialog = true }) {
-                            Icon(Icons.Filled.Bedtime, null); Spacer(Modifier.width(6.dp)); Text("Sleep timer")
+                        if (!onlineRadioActive) {
+                            TextButton(onClick = { onOpenEqualizer(); showEqualizer = true }) {
+                                Icon(Icons.Filled.Tune, null); Spacer(Modifier.width(6.dp)); Text("Equalizer")
+                            }
+                            TextButton(onClick = { showSleepDialog = true }) {
+                                Icon(Icons.Filled.Bedtime, null); Spacer(Modifier.width(6.dp)); Text("Sleep timer")
+                            }
                         }
                         TextButton(onClick = { onStopPlayback(); showExpandedPlayer = false }) {
                             Icon(Icons.Filled.Close, null); Spacer(Modifier.width(6.dp)); Text("Stop")
