@@ -90,8 +90,12 @@ object WebCatalog {
         "document.querySelectorAll('iframe[src]').forEach(function(e){var u=e.src||e.getAttribute('src')||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);else add(u,embeds);});" +
         "document.querySelectorAll('a[href]').forEach(function(e){var u=e.href||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);});" +
         "document.querySelectorAll('script:not([src])').forEach(function(e){var x=e.textContent||'',m,re=/(https?:\\/\\/[^\\s<>]+)/ig;while((m=re.exec(x))!==null){var u=m[1].replace(/[)'\\x22,;]+$/,'');if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);}});" +
-        "function scanResources(){var entries=[];try{entries=performance.getEntriesByType('resource')||[]}catch(e){}entries.forEach(function(e){var u=e.name||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);});}" +
-        "scanResources();setTimeout(function(){scanResources();AndroidCatalog.onStationPage(json,t,location.href,JSON.stringify({direct:direct,embeds:embeds}));},7000);" +
+        "function isMedia(u){return /\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav|mpd)(\\?|$)/i.test(u)||/(stream|audio|playlist|manifest|icecast|shoutcast|listen|radio).*([?&]|$)/i.test(u);}" +
+        "function scanResources(){var entries=[];try{entries=performance.getEntriesByType('resource')||[]}catch(e){}entries.forEach(function(e){var u=e.name||'';if(isMedia(u))add(u,direct);});}" +
+        "function startPlayer(){document.querySelectorAll('audio,video').forEach(function(e){e.muted=true;e.volume=0;try{e.play().catch(function(){});}catch(x){}});" +
+        "var controls=document.querySelectorAll('button,[role=button],a,[class*=play],[id*=play]');for(var i=0;i<controls.length;i++){var e=controls[i],s=((e.innerText||e.getAttribute('aria-label')||'')+' '+(e.className||'')+' '+(e.id||'')).toLowerCase();if(/play|listen live|listen now|start radio|live radio/.test(s)&&!/(playlist|display|replay|download)/.test(s)){try{e.click();break;}catch(x){}}}}" +
+        "var observer=null;try{observer=new PerformanceObserver(function(list){list.getEntries().forEach(function(e){var u=e.name||'';if(isMedia(u))add(u,direct);});});observer.observe({entryTypes:['resource']});}catch(e){}" +
+        "scanResources();startPlayer();var attempts=0;var timer=setInterval(function(){attempts++;scanResources();if(attempts===2||attempts===4)startPlayer();if(attempts>=8){clearInterval(timer);if(observer)observer.disconnect();AndroidCatalog.onStationPage(json,t,location.href,JSON.stringify({direct:direct,embeds:embeds}));}},2000);" +
         "})()"
 
     private val MAIN = Handler(Looper.getMainLooper())
@@ -159,7 +163,8 @@ object WebCatalog {
         view.settings.javaScriptEnabled = true
         view.settings.domStorageEnabled = true
         view.settings.loadsImagesAutomatically = true
-        view.settings.mediaPlaybackRequiresUserGesture = true
+        // Allow the hidden resolver to initialize broadcaster players; JS mutes media before activation.
+        view.settings.mediaPlaybackRequiresUserGesture = false
         val bridge = CatalogBridge(sourceId, onEvent, allowedHosts.toMutableSet())
         bridges[view] = bridge
         view.addJavascriptInterface(bridge, "AndroidCatalog")
