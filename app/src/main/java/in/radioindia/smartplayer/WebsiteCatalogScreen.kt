@@ -64,6 +64,7 @@ fun WebsiteCatalogScreen(
     onRefresh: () -> Unit,
     onPlay: (WebStation) -> Unit,
     onSaveFavorite: (WebStation) -> Unit = {},
+    favoriteUrls: Set<String> = emptySet(),
     onBack: (() -> Unit)? = null
 ) {
     val visible = stations.filter {
@@ -143,6 +144,7 @@ fun WebsiteCatalogScreen(
                         station = station,
                         resolving = resolvingStation?.pageUrl == station.pageUrl,
                         onPlay = { onPlay(station) },
+                        isFavorite = station.pageUrl in favoriteUrls,
                         onSaveFavorite = { onSaveFavorite(station) }
                     )
                 }
@@ -157,6 +159,7 @@ private fun StationGridCard(
     station: WebStation,
     resolving: Boolean,
     onPlay: () -> Unit,
+    isFavorite: Boolean,
     onSaveFavorite: () -> Unit
 ) {
     Card(
@@ -212,8 +215,9 @@ private fun StationGridCard(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onSaveFavorite) {
-                    Icon(Icons.Filled.Star, contentDescription = "Save ${station.title} to favourites",
-                        tint = MaterialTheme.colorScheme.tertiary)
+                    Icon(if (isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        contentDescription = if (isFavorite) "Remove ${station.title} from favourites" else "Save ${station.title} to favourites",
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(
                     Icons.Filled.PlayArrow, null,
