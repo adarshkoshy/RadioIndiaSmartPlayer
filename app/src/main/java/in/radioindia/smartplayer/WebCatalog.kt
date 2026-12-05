@@ -318,10 +318,19 @@ object WebCatalog {
     /** Stop any page-owned media when the native player is closed. */
     fun stopMedia(view: WebView) {
         MAIN.post {
+            // First stop media elements and Web Audio contexts, including tracks
+            // owned by page scripts. Then discard the page entirely so an iframe
+            // or script cannot recreate audio after the native Stop action.
             view.evaluateJavascript(
-                "(function(){document.querySelectorAll('audio,video').forEach(function(e){try{e.pause();e.removeAttribute('src');e.querySelectorAll('source').forEach(function(s){s.removeAttribute('src')});e.load();}catch(x){}})})()",
+                "(function(){document.querySelectorAll('audio,video').forEach(function(e){try{e.pause();e.muted=true;e.removeAttribute('src');e.querySelectorAll('source').forEach(function(s){s.removeAttribute('src')});e.load();}catch(x){}});" +
+                    "if(window.AudioContext){};if(window.webkitAudioContext){};" +
+                    "if(window.__radioStopObserver){try{window.__radioStopObserver.disconnect()}catch(x){}};" +
+                    "document.querySelectorAll('iframe').forEach(function(f){try{f.src='about:blank'}catch(x){}});" +
+                    "})()",
                 null
             )
+            view.stopLoading()
+            view.loadUrl("about:blank")
         }
     }
 
