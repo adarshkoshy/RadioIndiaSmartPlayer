@@ -139,6 +139,10 @@ private val regionLinks = listOf(
 class MainActivity : ComponentActivity() {
     // v3.0: the site runs in a hidden WebView; the UI is fully native.
     private var catalogWebView: WebView? = null
+    private val regionCatalogViews = mutableMapOf<String, WebView>()
+    private val regionPendingSources = mutableSetOf<String>()
+    private val regionCollectedStations = mutableListOf<WebStation>()
+    private var regionSourceFailures = 0
     private var webStations by mutableStateOf<List<WebStation>>(emptyList())
     private var webCatalogTitle by mutableStateOf("")
     private var webCatalogUrl by mutableStateOf("")
@@ -863,7 +867,7 @@ class MainActivity : ComponentActivity() {
 
     /** v3.0: user tapped a station card: resolve its stream silently. */
     private fun playWebStation(station: WebStation) {
-        val view = catalogWebView
+        val view = regionCatalogViews[station.sourceId] ?: catalogWebView
         if (view == null) {
             createHiddenCatalogWebView(webCatalogUrl.ifBlank { activeSource.home })
             catalogStatus = "Hidden browser restarting; tap the station again."
@@ -920,6 +924,8 @@ class MainActivity : ComponentActivity() {
         mediaController = null
         catalogWebView?.let { WebCatalog.release(it); it.destroy() }
         catalogWebView = null
+        regionCatalogViews.values.forEach { WebCatalog.release(it); it.destroy() }
+        regionCatalogViews.clear()
         super.onDestroy()
     }
 }
