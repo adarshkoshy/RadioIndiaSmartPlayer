@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Antenna
+import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.Card
@@ -104,7 +104,7 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                     Row(Modifier.fillMaxWidth().padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Antenna, contentDescription = null,
+                        Icon(Icons.Filled.SettingsInputAntenna, contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSecondaryContainer)
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("FM tuner driver not connected",
