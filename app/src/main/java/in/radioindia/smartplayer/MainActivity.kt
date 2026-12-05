@@ -184,6 +184,10 @@ class MainActivity : ComponentActivity() {
     private var eqEnabled by mutableStateOf(false)
     private var eqPresetIndex by mutableIntStateOf(-1)
     private var eqBandLevels by mutableStateOf<List<Int>>(emptyList())
+    // v2.9: sound boost state (bass / stereo width / loudness gain).
+    private var bassBoostLevel by mutableIntStateOf(0)
+    private var stereoWidthLevel by mutableIntStateOf(0)
+    private var loudnessBoostLevel by mutableIntStateOf(0)
     private lateinit var prefs: SharedPreferences
     private lateinit var stationDao: in.radioindia.smartplayer.data.StationDao
 
@@ -195,6 +199,9 @@ class MainActivity : ComponentActivity() {
         resumeStation = readResumeStation()
         eqEnabled = prefs.getBoolean("eq_enabled", false)
         eqPresetIndex = prefs.getInt("eq_preset", -1)
+        bassBoostLevel = prefs.getInt("fx_bass", 0)
+        stereoWidthLevel = prefs.getInt("fx_widen", 0)
+        loudnessBoostLevel = prefs.getInt("fx_gain_mb", 0)
         migrateLegacyNativeStations()
         loadNativeStations()
         activeSourceId = savedInstanceState?.getString("activeSource")
@@ -295,6 +302,12 @@ class MainActivity : ComponentActivity() {
                     onToggleEqualizer = { toggleEqualizer(it) },
                     onSelectEqualizerPreset = { selectEqualizerPreset(it) },
                     onEqualizerBandLevel = { band, level -> setEqualizerBand(band, level) },
+                    bassBoostLevel = bassBoostLevel,
+                    stereoWidthLevel = stereoWidthLevel,
+                    loudnessBoostLevel = loudnessBoostLevel,
+                    onBassBoost = { setBassBoost(it) },
+                    onStereoWidth = { setStereoWidth(it) },
+                    onLoudnessBoost = { setLoudnessBoost(it) },
                     onTogglePlayback = { togglePlayback() },
                     onStopPlayback = { mediaController?.stop() },
                     onPageChanged = { currentPage = it },
@@ -697,6 +710,22 @@ class MainActivity : ComponentActivity() {
         EqualizerManager.setBandLevel(band, level)
     }
 
+    // v2.9: sound boost levels (bass / stereo width / loudness gain).
+    private fun setBassBoost(strength: Int) {
+        bassBoostLevel = strength
+        AudioEffectsManager.setBassStrength(strength)
+    }
+
+    private fun setStereoWidth(strength: Int) {
+        stereoWidthLevel = strength
+        AudioEffectsManager.setStereoWidth(strength)
+    }
+
+    private fun setLoudnessBoost(milliBels: Int) {
+        loudnessBoostLevel = milliBels
+        AudioEffectsManager.setLoudnessBoost(milliBels)
+    }
+
     private fun togglePlayback() {
         mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
     }
@@ -861,6 +890,12 @@ private fun RadioIndiaApp(
     onToggleEqualizer: (Boolean) -> Unit,
     onSelectEqualizerPreset: (Int) -> Unit,
     onEqualizerBandLevel: (Int, Int) -> Unit,
+    bassBoostLevel: Int,
+    stereoWidthLevel: Int,
+    loudnessBoostLevel: Int,
+    onBassBoost: (Int) -> Unit,
+    onStereoWidth: (Int) -> Unit,
+    onLoudnessBoost: (Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onStopPlayback: () -> Unit,
     onPageChanged: (String) -> Unit,
@@ -1057,15 +1092,21 @@ private fun RadioIndiaApp(
         )
     }
 
-    // v2.8: equalizer dialog opened from the mini-player.
+    // v2.8: equalizer dialog opened from the mini-player. v2.9 adds sound boost.
     if (showEqualizer) {
         EqualizerDialog(
             enabled = eqEnabled,
             presetIndex = eqPresetIndex,
             bandLevels = eqBandLevels,
+            bassBoost = bassBoostLevel,
+            stereoWidth = stereoWidthLevel,
+            loudnessBoost = loudnessBoostLevel,
             onToggle = onToggleEqualizer,
             onSelectPreset = onSelectEqualizerPreset,
             onBandLevel = onEqualizerBandLevel,
+            onBassBoost = onBassBoost,
+            onStereoWidth = onStereoWidth,
+            onLoudnessBoost = onLoudnessBoost,
             onDismiss = { showEqualizer = false }
         )
     }
@@ -1450,6 +1491,8 @@ private fun FavoritesScreen(
  * v2.8: equalizer controls for the native background player. Device presets
  * plus per-band custom levels; everything persists in SharedPreferences and
  * is re-applied by the playback service whenever it starts.
+ * v2.9 adds the sound boost section: bass boost, stereo widening and a
+ * loudness boost, on the same audio session.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1457,9 +1500,15 @@ private fun EqualizerDialog(
     enabled: Boolean,
     presetIndex: Int,
     bandLevels: List<Int>,
+    bassBoost: Int,
+    stereoWidth: Int,
+    loudnessBoost: Int,
     onToggle: (Boolean) -> Unit,
     onSelectPreset: (Int) -> Unit,
     onBandLevel: (Int, Int) -> Unit,
+    onBassBoost: (Int) -> Unit,
+    onStereoWidth: (Int) -> Unit,
+    onLoudnessBoost: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -1524,6 +1573,46 @@ private fun EqualizerDialog(
                             )
                         }
                     }
+                    // v2.9: sound boost — bass, stereo width and loudness.
+                    HorizontalDivider()
+                    Text("Sound boost", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Bass", style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.width(64.dp))
+                        Slider(
+                            value = bassBoost / 1000f,
+                            onValueChange = { onBassBoost((it * 1000).toInt()) },
+                            valueRange = 0f..1f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("${bassBoost / 10}%", style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.width(52.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Width", style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.width(64.dp))
+                        Slider(
+                            value = stereoWidth / 1000f,
+                            onValueChange = { onStereoWidth((it * 1000).toInt()) },
+                            valueRange = 0f..1f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("${stereoWidth / 10}%", style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.width(52.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Gain", style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.width(64.dp))
+                        Slider(
+                            value = loudnessBoost / 1000f,
+                            onValueChange = { onLoudnessBoost((it * 1000).toInt()) },
+                            valueRange = 0f..1f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(formatGainMilliBels(loudnessBoost), style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.width(52.dp))
+                    }
                 }
             }
         },
@@ -1539,3 +1628,7 @@ private fun formatBandFrequency(milliHz: Int): String =
 /** Band level in a readable form (the API returns milli-bels). */
 private fun formatBandLevel(milliBels: Int): String =
     (if (milliBels > 0) "+" else "") + String.format(Locale.US, "%.1f dB", milliBels / 100f)
+
+/** Loudness boost gain in a readable form (stored in milli-bels, 0..1000). */
+private fun formatGainMilliBels(milliBels: Int): String =
+    "+" + String.format(Locale.US, "%.1f dB", milliBels / 100f)
