@@ -155,7 +155,12 @@ object WebCatalog {
      * main thread; it owns the WebView and decides what to load next.
      */
     @SuppressLint("SetJavaScriptEnabled")
-    fun create(context: Context, sourceId: String, onEvent: (CatalogEvent) -> Unit): WebView {
+    fun create(
+        context: Context,
+        sourceId: String,
+        onEvent: (CatalogEvent) -> Unit,
+        allowedHosts: List<String> = sourceHost(sourceId)
+    ): WebView {
         val view = WebView(context)
         view.layoutParams = android.view.ViewGroup.LayoutParams(1, 1)
         view.visibility = android.view.View.INVISIBLE
@@ -180,13 +185,13 @@ object WebCatalog {
                 view: WebView?, url: String?
             ): Boolean {
                 // Stay inside the site being browsed; block everything else.
-                return url?.let { !sameSite(it, sourceHost(sourceId)) } ?: true
+                return url?.let { !sameSite(it, allowedHosts) } ?: true
             }
         }
         return view
     }
 
-    /** Host allow-list per source (kept in sync with WebSource.hosts). */
+    /** Built-in fallback host allow-list; Activity supplies the enabled registry at runtime. */
     fun sourceHost(sourceId: String): List<String> = when (sourceId) {
         "radiosindia" -> listOf("radiosindia.com", "www.radiosindia.com")
         else -> listOf("www.radioindia.in", "radioindia.in")
