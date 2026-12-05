@@ -70,7 +70,7 @@ class ChallengerRegressionTest {
     }
 
     @Test
-    fun parseListing_handlesPlaceholdersDuplicateMergesAndMalformedArrayEntries() {
+    fun parseListing_doesNotParseOnlineRadioFm() {
         val json = """
             [
               null,
