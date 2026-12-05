@@ -150,7 +150,16 @@ private val regionLinks = listOf(
 )
 
 class MainActivity : ComponentActivity() {
-    private var webView: WebView? = null
+    // v3.0: the site runs in a hidden WebView; the UI is fully native.
+    private var catalogWebView: WebView? = null
+    private var webStations by mutableStateOf<List<WebStation>>(emptyList())
+    private var webCatalogTitle by mutableStateOf("")
+    private var webCatalogUrl by mutableStateOf("")
+    private var webCatalogLoading by mutableStateOf(false)
+    private var webCatalogQuery by mutableStateOf("")
+    private var resolvingStation by mutableStateOf<WebStation?>(null)
+    private var catalogStatus by mutableStateOf("")
+    private var catalogViewOpen by mutableStateOf(false)
     private var mediaController: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var playingTitle by mutableStateOf("")
@@ -186,9 +195,9 @@ class MainActivity : ComponentActivity() {
     private var eqPresetIndex by mutableIntStateOf(-1)
     private var eqBandLevels by mutableStateOf<List<Int>>(emptyList())
     // v2.9: sound boost state (bass / stereo width / loudness gain).
-    private var bassBoostLevel by mutableIntStateOf(0)
-    private var stereoWidthLevel by mutableIntStateOf(0)
-    private var loudnessBoostLevel by mutableIntStateOf(0)
+    private var bassBoostLevel by mutableStateOf(0)
+    private var stereoWidthLevel by mutableStateOf(0)
+    private var loudnessBoostLevel by mutableStateOf(0)
     private lateinit var prefs: SharedPreferences
     private lateinit var stationDao: `in`.radioindia.smartplayer.data.StationDao
 
@@ -210,6 +219,7 @@ class MainActivity : ComponentActivity() {
             ?: WEB_SOURCES.first().id
         currentPage = savedInstanceState?.getString("currentUrl") ?: activeSource.home
         if (!isAllowedWebUrl(currentPage)) currentPage = activeSource.home
+        createHiddenCatalogWebView(currentPage)
         connectPlaybackController()
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -222,6 +232,17 @@ class MainActivity : ComponentActivity() {
                     tab = activeTab,
                     currentTitle = currentTitle,
                     currentPage = currentPage,
+                    webStations = webStations,
+                    webCatalogTitle = webCatalogTitle,
+                    webCatalogLoading = webCatalogLoading,
+                    resolvingStation = resolvingStation,
+                    catalogStatus = catalogStatus,
+                    webCatalogQuery = webCatalogQuery,
+                    onWebCatalogQuery = { webCatalogQuery = it },
+                    onReloadCatalog = { loadCatalog(webCatalogUrl.ifBlank { activeSource.home }) },
+                    onPlayWebStation = { playWebStation(it) },
+                    catalogViewOpen = catalogViewOpen,
+                    onCloseCatalog = { catalogViewOpen = false },
                     favorites = favorites,
                     playingTitle = playingTitle,
                     isPlaying = isPlaying,
@@ -311,7 +332,7 @@ class MainActivity : ComponentActivity() {
                     onLoudnessBoost = { setLoudnessBoost(it) },
                     onTogglePlayback = { togglePlayback() },
                     onStopPlayback = { mediaController?.stop() },
-                    onPageChanged = { currentPage = it },
+                    onPageChanged = { openPage(it) },
                     onTitleChanged = { currentTitle = it },
                     onTab = {
                         activeTab = it
@@ -319,8 +340,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpen = { openPage(it) },
                     onFavoriteCurrent = { toggleCurrentFavorite() },
-                    onRemoveFavorite = { removeFavorite(it) },
-                    webViewProvider = { webView = it }
+                    onRemoveFavorite = { removeFavorite(it) }
                 )
             }
         }
@@ -758,16 +778,94 @@ class MainActivity : ComponentActivity() {
         prefs.edit().putString("active_source", source.id).apply()
         currentPage = source.home
         currentTitle = source.label
-        webView?.loadUrl(source.home)
+        catalogViewOpen = false
+        webStations = emptyList()
+        webCatalogQuery = ""
+        loadCatalog(source.home)
     }
 
     private fun openPage(url: String) {
         if (!isAllowedWebUrl(url)) return
-        currentPage = url
         activeTab = "Listen"
         currentTitle = Uri.parse(url).host ?: activeSource.label
-        webView?.loadUrl(url)
-        webView?.visibility = android.view.View.INVISIBLE
+        catalogViewOpen = true
+        loadCatalog(url)
+    }
+
+    /**
+     * v3.0: creates the hidden, invisible WebView that reads the directory
+     * pages. It is never shown and plays no audio; the native grid renders
+     * its output.
+     */
+    private fun createHiddenCatalogWebView(url: String) {
+        catalogWebView?.let { WebCatalog.release(it); it.destroy() }
+        catalogWebView = WebCatalog.create(this, activeSourceId, ::onCatalogEvent)
+        loadCatalog(url)
+    }
+
+    /** Loads a directory page into the hidden WebView for extraction. */
+    private fun loadCatalog(url: String) {
+        if (!isAllowedWebUrl(url)) return
+        val samePage = url == webCatalogUrl && webStations.isNotEmpty()
+        webCatalogLoading = !samePage
+        if (!samePage) webStations = emptyList()
+        webCatalogUrl = url
+        catalogStatus = ""
+        catalogWebView?.let { WebCatalog.loadListing(it, url) }
+    }
+
+    /** Hidden-WebView events: listings, resolved streams, failures. */
+    private fun onCatalogEvent(event: CatalogEvent) {
+        when (event) {
+            is CatalogEvent.Listing -> {
+                webCatalogLoading = false
+                webCatalogUrl = event.url
+                webCatalogTitle = event.pageTitle
+                if (event.stations.isEmpty()) {
+                    catalogStatus = "No station cards found on this page. Try the reload button."
+                } else {
+                    webStations = event.stations
+                    catalogStatus = "${event.stations.size} stations read in the background."
+                }
+                currentTitle = event.pageTitle.ifBlank { activeSource.label }
+                currentPage = event.url
+            }
+            is CatalogEvent.StreamReady -> {
+                val station = event.station
+                resolvingStation = null
+                catalogStatus = ""
+                playAuthorizedStream(
+                    title = station.title,
+                    url = event.streamUrl,
+                    saveFavorite = false,
+                    artworkUrl = station.artworkUrl,
+                    region = "",
+                    language = "",
+                    genre = ""
+                )
+                // After resolving one station, restore the listing view.
+                loadCatalog(webCatalogUrl)
+            }
+            is CatalogEvent.Failed -> {
+                resolvingStation = null
+                webCatalogLoading = false
+                catalogStatus = event.reason
+                loadCatalog(webCatalogUrl)
+            }
+        }
+    }
+
+    /** v3.0: user tapped a station card: resolve its stream silently. */
+    private fun playWebStation(station: WebStation) {
+        val view = catalogWebView
+        if (view == null) {
+            createHiddenCatalogWebView(webCatalogUrl.ifBlank { activeSource.home })
+            catalogStatus = "Hidden browser restarting; tap the station again."
+            return
+        }
+        resolvingStation = station
+        catalogStatus = "Resolving ${station.title}…"
+        WebCatalog.resolveStation(view, station)
     }
 
     private fun toggleCurrentFavorite() {
@@ -800,21 +898,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("activeSource", activeSourceId)
-        outState.putString("currentUrl", webView?.url ?: currentPage)
+        outState.putString("currentUrl", catalogWebView?.url ?: webCatalogUrl.ifBlank { currentPage })
         super.onSaveInstanceState(outState)
     }
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
-        if (webView?.canGoBack() == true) webView?.goBack() else super.onBackPressed()
+        // v3.0: no visible browser history anymore; the native grid is stateless.
+        super.onBackPressed()
     }
 
     override fun onDestroy() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         cancelSleepTimer()
         mediaController = null
-        webView?.destroy()
-        webView = null
+        catalogWebView?.let { WebCatalog.release(it); it.destroy() }
+        catalogWebView = null
         super.onDestroy()
     }
 }
@@ -908,7 +1007,17 @@ private fun RadioIndiaApp(
     onOpen: (String) -> Unit,
     onFavoriteCurrent: () -> Unit,
     onRemoveFavorite: (SavedStation) -> Unit,
-    webViewProvider: (WebView) -> Unit
+    webStations: List<WebStation> = emptyList(),
+    webCatalogTitle: String = "",
+    webCatalogLoading: Boolean = false,
+    resolvingStation: WebStation? = null,
+    catalogStatus: String = "",
+    webCatalogQuery: String = "",
+    onWebCatalogQuery: (String) -> Unit = {},
+    onReloadCatalog: () -> Unit = {},
+    onPlayWebStation: (WebStation) -> Unit = {},
+    catalogViewOpen: Boolean = false,
+    onCloseCatalog: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var search by remember { mutableStateOf("") }
@@ -1065,7 +1174,17 @@ private fun RadioIndiaApp(
                 isSaved = isSaved,
                 playbackMessage = playbackMessage,
                 onAddStream = onAddStream,
-                webViewProvider = webViewProvider,
+                webStations = webStations,
+                webCatalogTitle = webCatalogTitle,
+                webCatalogLoading = webCatalogLoading,
+                resolvingStation = resolvingStation,
+                catalogStatus = catalogStatus,
+                webCatalogQuery = webCatalogQuery,
+                onWebCatalogQuery = onWebCatalogQuery,
+                onReloadCatalog = onReloadCatalog,
+                onPlayWebStation = onPlayWebStation,
+                catalogViewOpen = catalogViewOpen,
+                onCloseCatalog = onCloseCatalog,
                 onTitle = onTitleChanged,
                 onPageChanged = onPageChanged
             )
@@ -1178,13 +1297,21 @@ private fun ListenScreen(
     isSaved: Boolean,
     playbackMessage: String,
     onAddStream: (String, String, String, String, String, String, Boolean) -> Unit,
-    webViewProvider: (WebView) -> Unit,
+    webStations: List<WebStation> = emptyList(),
+    webCatalogTitle: String = "",
+    webCatalogLoading: Boolean = false,
+    resolvingStation: WebStation? = null,
+    catalogStatus: String = "",
+    webCatalogQuery: String = "",
+    onWebCatalogQuery: (String) -> Unit = {},
+    onReloadCatalog: () -> Unit = {},
+    onPlayWebStation: (WebStation) -> Unit = {},
+    catalogViewOpen: Boolean = false,
+    onCloseCatalog: () -> Unit = {},
     onTitle: (String) -> Unit,
     onPageChanged: (String) -> Unit
 ) {
     var showStreamDialog by remember { mutableStateOf(false) }
-    var showPageDialog by remember { mutableStateOf(false) }
-    var selectedPage by remember { mutableStateOf(currentPage) }
     Column(modifier.fillMaxSize()) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1261,27 +1388,31 @@ private fun ListenScreen(
                 Text("Add stream")
             }
         }
-        NativeDirectoryPanel(
-            source = sources.firstOrNull { it.id == activeSourceId } ?: sources.first(),
-            currentPage = currentPage,
-            onOpenPage = { url ->
-                if (isAllowedWebUrl(url)) {
-                    selectedPage = url
-                    onPageChanged(url)
-                    webViewProvider // retain API compatibility; navigation is handled by MainActivity
-                    showPageDialog = true
-                }
-            },
-            onAddStream = { showStreamDialog = true }
-        )
-    }
-    if (showPageDialog) {
-        AlertDialog(
-            onDismissRequest = { showPageDialog = false },
-            title = { Text("Directory page selected") },
-            text = { Text("This native directory shell keeps the website separate from the player. Use the partner website's own page when a full station listing is required.") },
-            confirmButton = { TextButton(onClick = { showPageDialog = false }) { Text("OK") } }
-        )
+        // v3.0: a region tap opens the native station grid; the listing is
+        // read by the hidden WebView and never shown as a web page.
+        if (catalogViewOpen) {
+            WebsiteCatalogScreen(
+                modifier = Modifier.fillMaxSize(),
+                sourceLabel = sources.firstOrNull { it.id == activeSourceId }?.label ?: "Directory",
+                pageTitle = webCatalogTitle,
+                stations = webStations,
+                loading = webCatalogLoading,
+                resolvingStation = resolvingStation,
+                statusMessage = catalogStatus,
+                query = webCatalogQuery,
+                onQuery = onWebCatalogQuery,
+                onRefresh = onReloadCatalog,
+                onPlay = onPlayWebStation,
+                onBack = onCloseCatalog
+            )
+        } else {
+            NativeDirectoryPanel(
+                source = sources.firstOrNull { it.id == activeSourceId } ?: sources.first(),
+                currentPage = currentPage,
+                onOpenPage = onPageChanged,
+                onAddStream = { showStreamDialog = true }
+            )
+        }
     }
     if (showStreamDialog) {
         AddStationDialog(onDismiss = { showStreamDialog = false }, onAdd = onAddStream)
@@ -1293,7 +1424,6 @@ private fun ListenScreen(
  * clean native region browser; web pages can be opened only through an explicit
  * action, and the WebView itself is not rendered as the app's main interface.
  */
-}
 @Composable
 private fun NativeDirectoryPanel(
     source: WebSource,
