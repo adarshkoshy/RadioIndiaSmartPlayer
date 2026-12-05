@@ -200,8 +200,9 @@ object WebCatalog {
     /** True when the URL looks like an individual station page. */
     fun hasStationMarker(url: String): Boolean {
         val path = Uri_path(url)
-        return path.startsWith("/radio/") ||
-            path.contains("/radio/") ||
+        val segments = path.split('/').filter { it.isNotBlank() }
+        // Region indexes such as /radio/kerala are listing pages, not station pages.
+        return (segments.size >= 3 && segments.firstOrNull() == "radio") ||
             Regex("/[^/]+-[0-9]{4,}$").containsMatchIn(path)
     }
 
