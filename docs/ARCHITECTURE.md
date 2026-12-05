@@ -24,7 +24,7 @@ User-provided or supported-directory stream URLs are validated and passed to the
 
 OnlineRadioFM station pages are opened in an in-app WebView. The website's own player is used. The app does not programmatically extract stream URLs or rehost audio from this source.
 
-This separation is intentional: OnlineRadioFM's [Terms of Service](https://onlineradiofm.in/terms-of-service) describe its directory role and prohibit data-mining/scraping or similar extraction methods. The website player is therefore not represented as a native Media3 stream. Its controls may be limited to the controls exposed by the page, and cross-origin embedded players cannot be controlled reliably by the host app.
+This separation is intentional: OnlineRadioFM's [Terms of Service](https://onlineradiofm.in/terms-of-service) describe its directory role and prohibit data-mining/scraping or similar extraction methods. The website player is therefore not represented as a native Media3 stream. The app listens for HTML audio/video play, pause, buffering and error events exposed by the top-level page and reflects those states in its mini-player and expanded Now Playing UI. This is best-effort only: cross-origin embedded player frames are isolated by browser security and may not expose their media state or accept host-app commands. The website's own controls remain authoritative.
 
 ### FM hardware path
 
@@ -35,7 +35,7 @@ The FM screen currently reports Android feature/system-app hints. Android does n
 - Room stores user-added/native stream catalogue entries, metadata, favourites and last-played timestamps.
 - SharedPreferences stores player/equalizer settings, source preferences and the continue-listening station.
 - Catalogue import/export is user-initiated through Android's Storage Access Framework.
-- Website playback remains owned by the website page; it is not written as a verified native stream URL.
+- Website playback remains owned by the website page; it is not written as a verified native stream URL. Page-level HTML media events can update the in-app status UI, but do not create a Media3 session.
 
 ## Source boundaries
 
