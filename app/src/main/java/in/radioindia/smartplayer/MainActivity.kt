@@ -2064,7 +2064,7 @@ private fun RadioIndiaApp(
                 }
             }
 
-            // Keep the OnlineRadioFM site alive in an attached, invisible WebView.
+            // Keep the OnlineRadioFM site alive in an attached WebView; show it while browsing.
             OnlineRadioPlayerScreen(
                 modifier = if (onlineRadioActive) Modifier.fillMaxSize().padding(padding) else Modifier.size(1.dp),
                 visible = onlineRadioActive,
