@@ -1301,26 +1301,40 @@ private fun NativeDirectoryPanel(
 ) {
     var query by remember { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
-    val quickRegions = listOf(
+    val directoryRoots = listOf(
         "All India" to "/",
         "Kerala" to "/radio/kerala",
         "Tamil Nadu" to "/radio/tamil-nadu",
         "Karnataka" to "/radio/karnataka",
+        "Andhra Pradesh" to "/radio/andhra-pradesh",
+        "Telangana" to "/radio/telangana",
         "Maharashtra" to "/radio/maharashtra",
+        "Goa" to "/radio/goa",
+        "Gujarat" to "/radio/gujarat",
         "Punjab" to "/radio/punjab",
         "Delhi" to "/radio/national-capital-territory-of-delhi",
-        "West Bengal" to "/radio/west-bengal"
+        "Rajasthan" to "/radio/rajasthan",
+        "Uttar Pradesh" to "/radio/uttar-pradesh",
+        "West Bengal" to "/radio/west-bengal",
+        "Assam" to "/radio/assam",
+        "Odisha" to "/radio/odisha",
+        "Bihar" to "/radio/bihar",
+        "Haryana" to "/radio/haryana",
+        "Himachal Pradesh" to "/radio/himachal-pradesh",
+        "Jharkhand" to "/radio/jharkhand",
+        "Madhya Pradesh" to "/radio/madhya-pradesh",
+        "Uttarakhand" to "/radio/uttarakhand"
     )
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Directory", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f))
+            Text("Browse ${source.label}", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "Directory options")
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("Open ${source.label} home page") }, onClick = {
+                    DropdownMenuItem(text = { Text("Open partner website") }, onClick = {
                         menuExpanded = false
                         onOpenPage(source.home)
                     })
@@ -1337,7 +1351,7 @@ private fun NativeDirectoryPanel(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(24.dp),
-            placeholder = { Text("Search stations or regions") },
+            placeholder = { Text("Search regions") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
@@ -1345,21 +1359,30 @@ private fun NativeDirectoryPanel(
                 }
             }
         )
-        Spacer(Modifier.height(14.dp))
-        Text("Browse by region", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Choose a region to open its directory page", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Explore India", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Choose a regional directory", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("${directoryRoots.size} regions", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary)
+        }
         Spacer(Modifier.height(8.dp))
-        val shown = quickRegions.filter { it.first.contains(query, ignoreCase = true) }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(shown) { (name, path) ->
+        val filtered = directoryRoots.filter { it.first.contains(query, ignoreCase = true) }
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 20.dp)
+        ) {
+            items(filtered) { (name, path) ->
                 Card(
                     onClick = { onOpenPage(source.home.trimEnd('/') + path) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
-                    Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.size(42.dp)) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1367,16 +1390,19 @@ private fun NativeDirectoryPanel(
                             }
                         }
                         Spacer(Modifier.width(12.dp))
-                        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(source.label, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            if (shown.isEmpty()) {
+            if (filtered.isEmpty()) {
                 item {
-                    Text("No matching regions. Browse Discover for your saved native stations.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                    Text("No regions match this search.", modifier = Modifier.padding(14.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
