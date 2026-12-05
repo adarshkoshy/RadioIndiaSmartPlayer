@@ -75,8 +75,9 @@ fun OnlineRadioPlayerScreen(
                             view: WebView?,
                             request: WebResourceRequest?
                         ): Boolean {
-                            val target = request?.url ?: return true
-                            val host = target.host.orEmpty()
+                            if (request == null) return true
+                            if (!request.isForMainFrame) return false
+                            val host = request.url.host.orEmpty()
                             return !host.equals("onlineradiofm.in", true) &&
                                 !host.equals("www.onlineradiofm.in", true)
                         }
