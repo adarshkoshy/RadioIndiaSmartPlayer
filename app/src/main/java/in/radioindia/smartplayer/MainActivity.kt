@@ -1710,7 +1710,7 @@ private fun RegionsScreen(
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(12.dp))
         Text("Explore by region", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Search by state, region or commonly spoken language. Select a region to open its RadioIndia.in directory. RadiosIndia.com can be opened with the source switcher on the Listen tab.", style = MaterialTheme.typography.bodyMedium,
+        Text("Search by state, region or commonly spoken language. Selecting a region loads and merges stations from all enabled directories.", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(
