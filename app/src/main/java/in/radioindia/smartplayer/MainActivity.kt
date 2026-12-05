@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
     private val preloadedFavoriteStreams = mutableMapOf<String, List<String>>()
     private val favoritePreloadQueue = ArrayDeque<NativeStreamStation>()
     private var favoritePreloadInFlightUrl: String? = null
+    private var favoritePreloadInFlightCurrentUrl: String? = null
     private var activeFavoritePageUrl: String? = null
     private var resumeStation by mutableStateOf<NativeStreamStation?>(null)
     private var playbackMessage by mutableStateOf("Add a broadcaster-authorized stream URL for native background playback.")
@@ -832,6 +833,7 @@ class MainActivity : ComponentActivity() {
             val sourceId = station.genre.removePrefix("directory-page:")
             val view = sourceWebView(sourceId) ?: continue
             favoritePreloadInFlightUrl = station.url
+            favoritePreloadInFlightCurrentUrl = station.url
             Log.i("RadioPlayback", "Preloading favourite station page: ${station.title}")
             WebCatalog.resolveStation(view, WebStation(station.title, station.url, station.artworkUrl, sourceId))
             return
@@ -950,6 +952,7 @@ class MainActivity : ComponentActivity() {
                     catalogStatus = "Could not open the station embedded player."
                 } else {
                     if (favoritePreloadInFlightUrl == event.station.pageUrl) {
+                        favoritePreloadInFlightCurrentUrl = event.pageUrl
                         Log.i("RadioPlayback", "Following embedded player while preloading ${event.station.title}")
                     } else {
                         catalogStatus = "Inspecting embedded player for " + event.station.title + "…"
@@ -963,8 +966,11 @@ class MainActivity : ComponentActivity() {
                     preloadedFavoriteStreams[station.pageUrl] = event.streamUrls.distinct()
                     Log.i("RadioPlayback", "Preloaded ${event.streamUrls.size} candidate(s) for ${station.title}")
                     favoritePreloadInFlightUrl = null
-                    startNextFavoritePreload()
-                    return
+                    favoritePreloadInFlightCurrentUrl = null
+                    if (resolvingStation?.pageUrl != station.pageUrl) {
+                        startNextFavoritePreload()
+                        return
+                    }
                 }
                 resolvingStation = null
                 catalogStatus = ""
@@ -991,9 +997,10 @@ class MainActivity : ComponentActivity() {
                 loadCatalog(webCatalogUrl)
             }
             is CatalogEvent.Failed -> {
-                if (favoritePreloadInFlightUrl == event.url) {
+                if (favoritePreloadInFlightUrl == event.url || favoritePreloadInFlightCurrentUrl == event.url) {
                     Log.w("RadioPlayback", "Favourite preload failed for ${event.url}: ${event.reason}")
                     favoritePreloadInFlightUrl = null
+                    favoritePreloadInFlightCurrentUrl = null
                     startNextFavoritePreload()
                     return
                 }
@@ -1048,9 +1055,10 @@ class MainActivity : ComponentActivity() {
         return if (page.isBlank()) source.home else source.home.trimEnd('/') + "/" + page
     }
     private fun onRegionCatalogEvent(sourceId: String, event: CatalogEvent) {
-        if (event is CatalogEvent.Failed && event.url == favoritePreloadInFlightUrl) {
+        if (event is CatalogEvent.Failed && (event.url == favoritePreloadInFlightUrl || event.url == favoritePreloadInFlightCurrentUrl)) {
             Log.w("RadioPlayback", "Favourite preload failed for ${event.url}: ${event.reason}")
             favoritePreloadInFlightUrl = null
+            favoritePreloadInFlightCurrentUrl = null
             startNextFavoritePreload()
             return
         }
@@ -1142,6 +1150,7 @@ class MainActivity : ComponentActivity() {
         }
         resolvingStation = station
         catalogStatus = "Resolving ${station.title}…"
+        if (favoritePreloadInFlightUrl == station.pageUrl) return
         WebCatalog.resolveStation(view, station)
     }
 
