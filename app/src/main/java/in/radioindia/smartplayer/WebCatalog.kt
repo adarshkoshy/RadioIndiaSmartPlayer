@@ -89,7 +89,7 @@ object WebCatalog {
         "document.querySelectorAll('[data-url],[data-stream],[data-src],[data-audio],[data-hls]').forEach(function(e){['data-url','data-stream','data-src','data-audio','data-hls'].forEach(function(k){var v=e.getAttribute(k)||'';if(v)add(v,/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(v)?direct:embeds);});});" +
         "document.querySelectorAll('iframe[src]').forEach(function(e){var u=e.src||e.getAttribute('src')||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);else add(u,embeds);});" +
         "document.querySelectorAll('a[href]').forEach(function(e){var u=e.href||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);});" +
-        "document.querySelectorAll('script:not([src])').forEach(function(e){var x=e.textContent||'',m,re=/(https?:\\/\\/[^\\s'\\\x22<>\\\\]+?\\.(?:mp3|aac|m3u8|pls|ogg|opus|wav)(?:\\?[^\\s'\\\x22<>\\\\]*)?)/ig;while((m=re.exec(x))!==null)add(m[1],direct);});" +
+        "document.querySelectorAll('script:not([src])').forEach(function(e){var x=e.textContent||'',m,re=/(https?:\\/\\/[^\\s<>]+)/ig;while((m=re.exec(x))!==null){var u=m[1].replace(/[)'\\x22,;]+$/,'');if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);}});" +
         "AndroidCatalog.onStationPage(json,t,location.href,JSON.stringify({direct:direct,embeds:embeds}));" +
         "})()"
 
