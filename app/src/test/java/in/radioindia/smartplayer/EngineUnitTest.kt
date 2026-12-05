@@ -184,7 +184,7 @@ class EngineUnitTest {
     }
 
     @Test
-    fun parseListing_rejectsOnlineRadioFmSource() {
+    fun parseListing_mergesSiblingHitsAndFiltersPlaceholders() {
         val json = """
             [
               {"t": "", "u": "https://onlineradiofm.in/stations/mirchi", "i": "https://onlineradiofm.in/assets/image/radio/100/mirchi.webp"},
@@ -196,7 +196,23 @@ class EngineUnitTest {
             ]
         """.trimIndent()
 
-        assertTrue(WebCatalog.parseListing(json, "onlineradiofm").isEmpty())
+        val stations = WebCatalog.parseListing(json, "onlineradiofm")
+        assertEquals(3, stations.size)
+
+        val mirchi = stations[0]
+        assertEquals("Radio Mirchi 98.3 FM", mirchi.title)
+        assertEquals("https://onlineradiofm.in/stations/mirchi", mirchi.pageUrl)
+        assertEquals("https://onlineradiofm.in/assets/image/radio/100/mirchi.webp", mirchi.artworkUrl)
+        assertEquals("onlineradiofm", mirchi.sourceId)
+
+        val clubFm = stations[1]
+        assertEquals("Club FM 94.3", clubFm.title)
+        assertEquals("", clubFm.artworkUrl)
+
+        val bigFm = stations[2]
+        assertEquals("Big FM", bigFm.title)
+        assertEquals("", bigFm.artworkUrl)
+
         assertTrue(WebCatalog.parseListing("", "onlineradiofm").isEmpty())
         assertTrue(WebCatalog.parseListing("not-json", "onlineradiofm").isEmpty())
     }

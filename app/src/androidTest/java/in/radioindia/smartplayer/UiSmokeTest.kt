@@ -100,7 +100,7 @@ class UiSmokeTest {
                 NowPlayingBar(
                     state = NowPlayingUiState(
                         mode = PlaybackMode.ONLINE_RADIO_FM,
-                        stationTitle = "Radio Mango",
+                        stationTitle = "Radio Mirchi 98.3 FM",
                         isPlaying = true,
                         onlineRadioMuted = mutedState
                     ),
@@ -115,7 +115,7 @@ class UiSmokeTest {
             }
         }
 
-        composeRule.onNodeWithText("Radio Mango").assertIsDisplayed()
+        composeRule.onNodeWithText("Radio Mirchi 98.3 FM").assertIsDisplayed()
         composeRule.onNodeWithText("OnlineRadioFM • Live").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Mute OnlineRadioFM").assertIsDisplayed().performClick()
 
@@ -124,25 +124,25 @@ class UiSmokeTest {
     }
 
     @Test
-    fun websiteCatalogScreen_rendersNativeDirectoryStations_andFiltersBySourceAndQuery() {
+    fun websiteCatalogScreen_rendersOnlineRadioFmStations_andFiltersBySourceAndQuery() {
         val sampleStations = listOf(
             WebStation(
-                title = "Radio Mango",
-                pageUrl = "https://www.radioindia.in/radio/kerala/radio-mango",
+                title = "Radio Mirchi 98.3 FM",
+                pageUrl = "https://onlineradiofm.in/stations/mirchi",
                 artworkUrl = "",
-                sourceId = "radioindia"
+                sourceId = "onlineradiofm"
             ),
             WebStation(
-                title = "AIR Kerala",
-                pageUrl = "https://www.radioindia.in/radio/kerala/air-kerala",
+                title = "Red FM 93.5",
+                pageUrl = "https://onlineradiofm.in/stations/red-fm",
                 artworkUrl = "",
-                sourceId = "radioindia"
+                sourceId = "onlineradiofm"
             ),
             WebStation(
                 title = "AIR Kochi",
-                pageUrl = "https://radiosindia.com/malayalamradio.html",
+                pageUrl = "https://www.radioindia.in/radio/kerala/air-kochi",
                 artworkUrl = "",
-                sourceId = "radiosindia"
+                sourceId = "radioindia"
             )
         )
         var query by mutableStateOf("")
@@ -169,18 +169,18 @@ class UiSmokeTest {
             }
         }
 
-        composeRule.onNodeWithText("Radio Mango").assertIsDisplayed()
+        composeRule.onNodeWithText("Radio Mirchi 98.3 FM").assertIsDisplayed()
         composeRule.onNodeWithText("AIR Kochi").assertIsDisplayed()
-        composeRule.onNodeWithText("RadioIndia.in (2)").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("OnlineRadioFM.in (2)").assertIsDisplayed().performClick()
 
-        assertEquals("radioindia", selectedFilter)
-        composeRule.onNodeWithText("Radio Mango").assertIsDisplayed()
-        composeRule.onNodeWithText("AIR Kerala").assertIsDisplayed()
+        assertEquals("onlineradiofm", selectedFilter)
+        composeRule.onNodeWithText("Radio Mirchi 98.3 FM").assertIsDisplayed()
+        composeRule.onNodeWithText("Red FM 93.5").assertIsDisplayed()
         composeRule.onNodeWithText("AIR Kochi").assertDoesNotExist()
 
-        composeRule.onNodeWithText("Filter stations").performTextInput("Mango")
-        composeRule.onNodeWithText("Radio Mango").assertIsDisplayed()
-        composeRule.onNodeWithText("AIR Kerala").assertDoesNotExist()
+        composeRule.onNodeWithText("Filter stations").performTextInput("Mirchi")
+        composeRule.onNodeWithText("Radio Mirchi 98.3 FM").assertIsDisplayed()
+        composeRule.onNodeWithText("Red FM 93.5").assertDoesNotExist()
     }
 
     @Test
@@ -209,7 +209,7 @@ class UiSmokeTest {
         composeRule.onNode(hasScrollToNodeAction() and hasAnyAncestor(hasScrollToNodeAction()))
             .performScrollToNode(hasText("OnlineRadioFM.in"))
         composeRule.onNodeWithText("OnlineRadioFM.in").assertIsDisplayed().performClick()
-        assertTrue(openedSource?.id == "radioindia")
+        assertTrue(openedSource?.id == "onlineradiofm")
     }
 
     @Test

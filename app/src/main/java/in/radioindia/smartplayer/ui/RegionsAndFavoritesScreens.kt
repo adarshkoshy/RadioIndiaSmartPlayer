@@ -499,7 +499,7 @@ private fun PinnedLibraryCard(
                 )
                 val meta = listOf(station.region, station.language, station.genre)
                     .filter { it.isNotBlank() && !it.startsWith("directory-") }
-                    .joinToString(" â¢ ")
+                    .joinToString(" • ")
                     .ifBlank { "Tap to play" }
                 Text(
                     text = meta,
@@ -613,7 +613,7 @@ private fun RecentStationCard(
                 )
                 val meta = listOf(station.region, station.language)
                     .filter { it.isNotBlank() }
-                    .joinToString(" â¢ ")
+                    .joinToString(" • ")
                     .ifBlank { "Recently played" }
                 Text(
                     text = meta,

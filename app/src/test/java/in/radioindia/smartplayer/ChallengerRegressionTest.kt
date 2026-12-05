@@ -70,7 +70,7 @@ class ChallengerRegressionTest {
     }
 
     @Test
-    fun parseListing_doesNotParseOnlineRadioFm() {
+    fun parseListing_handlesPlaceholdersDuplicateMergesAndMalformedArrayEntries() {
         val json = """
             [
               null,
@@ -87,7 +87,25 @@ class ChallengerRegressionTest {
             ]
         """.trimIndent()
 
-        assertTrue(WebCatalog.parseListing(json, "onlineradiofm").isEmpty())
+        val stations = WebCatalog.parseListing(json, "onlineradiofm")
+        assertEquals(5, stations.size)
+
+        // First hit had title + load.gif; second had blank title + real art -> merged cleanly
+        assertEquals("Radio Mirchi 98.3 FM", stations[0].title)
+        assertEquals("https://onlineradiofm.in/assets/image/radio/100/radio-mirchi.webp", stations[0].artworkUrl)
+        assertEquals("onlineradiofm", stations[0].sourceId)
+
+        // First non-blank title wins; real artwork from second hit fills empty placeholder
+        assertEquals("Vividh Bharati", stations[1].title)
+        assertEquals("https://onlineradiofm.in/assets/image/radio/100/vividh_bharati.webp", stations[1].artworkUrl)
+
+        // Non-placeholder filenames containing "load.gif" as substring (my-load.gif) are preserved
+        assertEquals("https://onlineradiofm.in/assets/image/my-load.gif", stations[2].artworkUrl)
+
+        // Case-insensitive data:image/ and placeholder filtering
+        assertEquals("", stations[3].artworkUrl)
+        assertEquals("", stations[4].artworkUrl)
+
         assertTrue(WebCatalog.parseListing("{}", "radioindia").isEmpty())
     }
 

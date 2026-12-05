@@ -53,8 +53,9 @@ object WebCatalog {
         "function pickArt(img){if(!img)return '';var attrs=['data-src','data-lazy-src','data-original','src'];for(var k=0;k<attrs.length;k++){var raw=img.getAttribute(attrs[k])||'';if(!raw)continue;var u=abs(raw);if(u&&!isPlaceholder(u))return u;}return '';}" +
         "var excluded=/^(home|hindi|tamil|malayalam|kannada|punjabi|english|bollywood|akashvani|more radios|more tamil|more air radios|show more|load more|image|about us|help|contact us|all regions|kerala|karnataka|maharashtra|tamil nadu|andhra pradesh|west bengal|delhi)$/i;" +
         "function collect(){var byUrl={},host=(location.hostname||'').toLowerCase();" +
-        "var isOnlineRadioFm=/(^|\\.)onlineradiofm\\.in$/.test(host);if(isOnlineRadioFm)return [];" +
-        "var links=document.querySelectorAll('a[href]');" +
+        "var isOnlineRadioFm=/(^|\\.)onlineradiofm\\.in$/.test(host);" +
+        "var links=isOnlineRadioFm?document.querySelectorAll('ul.stations a[href], .stations a[href]'):document.querySelectorAll('a[href]');" +
+        "if(isOnlineRadioFm&&(!links||links.length===0))links=document.querySelectorAll('a[href]');" +
         "for(var i=0;i<links.length;i++){var a=links[i],u=abs(a.getAttribute('href')||'');if(!u||u===pageUrl)continue;" +
         "var p;try{p=new URL(u)}catch(e){continue}if(p.origin!==location.origin)continue;" +
         "var path=p.pathname.toLowerCase().replace(/\\/$/,'');" +
@@ -172,7 +173,7 @@ object WebCatalog {
 
     /** Parses harvested DOM JSON into deduplicated [WebStation] rows, merging sibling hits. */
     fun parseListing(json: String, sourceId: String): List<WebStation> {
-        if (sourceId == "onlineradiofm" || json.isBlank()) return emptyList()
+        if (json.isBlank()) return emptyList()
         return try {
             val array = JSONArray(json)
             val merged = LinkedHashMap<String, WebStation>()
@@ -532,4 +533,4 @@ object WebCatalog {
             view.loadUrl(station.pageUrl)
         }
     }
-}
+}

@@ -426,7 +426,6 @@ class MainActivity : ComponentActivity() {
                     onPlayWebStation = { playWebStation(it) },
                     onSaveWebFavorite = { saveWebFavorite(it) },
                     onCloseCatalog = { closeCatalog() },
-                    onlineRadioActive = onlineRadioActive,
                     onlineRadioPageUrl = onlineRadioPageUrl,
                     onlineRadioStationTitle = onlineRadioStationTitle,
                     onlineRadioMuted = onlineRadioMuted,
@@ -448,12 +447,6 @@ class MainActivity : ComponentActivity() {
                     },
                     onOnlineRadioPlaybackStateChanged = { state ->
                         if (!onlineRadioActive) return@RadioIndiaApp
-                        if (state == "playing" || state == "buffering") {
-                            onlineRadioNowPlaying = true
-                            if (stationTitle.isBlank() || stationTitle == "OnlineRadioFM station") {
-                                stationTitle = onlineRadioStationTitle.ifBlank { "OnlineRadioFM.in" }
-                            }
-                        }
                         when (state) {
                             "playing" -> {
                                 isPlaying = true
@@ -1180,13 +1173,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openSourceCatalog(source: WebSource) {
-        if (source.id == "onlineradiofm") {
-            activeSourceId = source.id
-            prefs.edit { putString("active_source", source.id) }
-            catalogViewOpen = false
-            openDirectoryStation(source.home, source.label, showNowPlaying = false)
-            return
-        }
         activeSourceId = source.id
         prefs.edit { putString("active_source", source.id) }
         currentPage = source.home
@@ -1243,9 +1229,8 @@ class MainActivity : ComponentActivity() {
             webCatalogLoading = false
             return
         }
-        if (isOnlineRadioFmUrl(url)) {
-            val stationPage = WebCatalog.hasStationMarker(url)
-            openDirectoryStation(url, if (stationPage) "OnlineRadioFM station" else "OnlineRadioFM.in", showNowPlaying = stationPage)
+        if (isOnlineRadioFmUrl(url) && WebCatalog.hasStationMarker(url)) {
+            openDirectoryStation(url, "OnlineRadioFM station", showNowPlaying = true)
             return
         }
         val targetSourceId = sourceIdHint ?: sourceForUrl(url)?.id ?: activeSourceId
@@ -1272,9 +1257,9 @@ class MainActivity : ComponentActivity() {
 
     /** Load a region concurrently across all enabled directory sources (including OnlineRadioFM.in). */
     private fun openRegionAcrossSources(path: String) {
-        val enabled = enabledSources.filter { it.enabled && it.id != "onlineradiofm" }
+        val enabled = enabledSources.filter { it.enabled }
         if (enabled.isEmpty()) {
-            catalogStatus = "No extractable directory sources are enabled. Open OnlineRadioFM from Listen to browse its own site."
+            catalogStatus = "Enable at least one directory source in Settings."
             return
         }
         activeTab = AppTab.REGIONS
@@ -1853,7 +1838,6 @@ private fun RadioIndiaApp(
     onPlayWebStation: (WebStation) -> Unit,
     onSaveWebFavorite: (WebStation) -> Unit,
     onCloseCatalog: () -> Unit,
-    onlineRadioActive: Boolean,
     onlineRadioPageUrl: String,
     onlineRadioStationTitle: String,
     onlineRadioMuted: Boolean,
@@ -2064,10 +2048,9 @@ private fun RadioIndiaApp(
                 }
             }
 
-            // Keep the OnlineRadioFM site alive in an attached WebView; show it while browsing.
+            // Keep the OnlineRadioFM site alive in an attached, invisible WebView.
             OnlineRadioPlayerScreen(
-                modifier = if (onlineRadioActive) Modifier.fillMaxSize().padding(padding) else Modifier.size(1.dp),
-                visible = onlineRadioActive,
+                modifier = Modifier.size(1.dp),
                 stationTitle = onlineRadioStationTitle,
                 pageUrl = onlineRadioPageUrl,
                 muted = onlineRadioMuted,

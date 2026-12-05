@@ -1,8 +1,8 @@
 # Radio India Smart Player — Native Android Internet Radio
 
 ## Current development notes
-- **OnlineRadioFM.in uses its own in-app website player.** Selecting the source opens the site inside the app; it does not launch an external browser. The app does not scrape station listings, artwork, or stream URLs from OnlineRadioFM. The site owns playback, and the Now Playing control mutes/unmutes accessible website media. Cross-origin embedded players may not expose state or accept mute commands.
-
+- **OnlineRadioFM.in runs in an invisible in-app WebView.** Selecting a station loads its original page in the background while the app keeps its native screens visible. The station is shown in the Now Playing bar. Its transport button mutes/unmutes accessible website audio rather than pausing the site player. Top-level links outside OnlineRadioFM are blocked instead of opening an external browser.
+- **OnlineRadioFM playback remains website-owned.** The app does not extract stream URLs from this source. Its hidden WebView can play audio when the page/browser permits it, and the app reflects media events exposed by the top-level page. Cross-origin embedded players may not expose state. Native Media3 lock-screen controls, equalizer and guaranteed foreground-service persistence are not provided for this website audio.
 - **FM Radio remains capability-detection and handoff groundwork.** Hardware tuning requires a device-specific vendor backend, tuner service/JNI library and compatible audio routing. A generic Snapdragon label does not guarantee that those components are exposed to third-party apps.
 - **CI policy:** the Android emulator smoke workflow has been removed at the user's request. The APK build/pre-release workflow remains enabled on pushes to main and manual dispatch.
 - Development documentation: [Architecture](docs/ARCHITECTURE.md), [Build and release](docs/DEVELOPMENT.md), [Known limitations and roadmap](docs/KNOWN_LIMITATIONS.md).
@@ -101,4 +101,4 @@ RadioIndia.in, RadiosIndia.com and OnlineRadioFM.in remain the directory authori
 - The Gradle release build compiles and a signed APK was produced with this toolchain; physical-device QA (extraction reliability across site changes, playback, effects) is still pending.
 - The extraction scripts target the directories' current page markup; if either site is redesigned, the listing harvester or the stream decryption may need updating.
 
-This independent app is not affiliated with RadioIndia.in, RadiosIndia.com or any broadcaster.
+This independent app is not affiliated with RadioIndia.in, RadiosIndia.com or any broadcaster.

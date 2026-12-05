@@ -13,12 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * Hosts OnlineRadioFM's own site in an in-app WebView while the source is active.
+ * Keeps OnlineRadioFM loaded in an invisible in-app WebView.
  *
  * The page owns its playback; no stream URLs are extracted. Top-level
  * navigation is restricted to OnlineRadioFM so links cannot launch an
- * external browser. The attached WebView remains alive while the app is active, and is visible
- * during site-native station browsing.
+ * external browser. The attached WebView remains composed while native
+ * app screens are displayed.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -27,7 +27,6 @@ fun OnlineRadioPlayerScreen(
     stationTitle: String,
     pageUrl: String,
     muted: Boolean,
-    visible: Boolean,
     onWebViewCreated: (WebView) -> Unit,
     onTitleChanged: (String) -> Unit,
     onPlaybackStateChanged: (String) -> Unit
@@ -38,7 +37,7 @@ fun OnlineRadioPlayerScreen(
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
-                visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                visibility = android.view.View.INVISIBLE
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
@@ -94,7 +93,7 @@ fun OnlineRadioPlayerScreen(
             }
         },
         update = { view ->
-            view.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            view.visibility = android.view.View.INVISIBLE
             if (pageUrl.isBlank()) {
                 view.tag = ""
             } else {
@@ -160,4 +159,4 @@ private fun buildMediaObserverScript(muted: Boolean): String =
         "if(n.querySelectorAll)n.querySelectorAll('audio,video').forEach(attach);" +
         "});});}).observe(document.documentElement,{childList:true,subtree:true});" +
         "}" +
-        "})()"
+        "})()"

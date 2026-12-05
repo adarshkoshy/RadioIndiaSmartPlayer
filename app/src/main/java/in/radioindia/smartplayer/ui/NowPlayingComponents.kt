@@ -1154,25 +1154,25 @@ private fun resolvedStationTitle(state: NowPlayingUiState): String = when {
 }
 
 private fun compactStatusLabel(state: NowPlayingUiState): String {
-    if (state.isResolving) return "Connectingâ¦"
+    if (state.isResolving) return "Connecting…"
     if (state.mode == PlaybackMode.ONLINE_RADIO_FM) {
         return when {
-            state.streamFailed -> "OnlineRadioFM â¢ Player error"
-            state.isBuffering -> "OnlineRadioFM â¢ Bufferingâ¦"
-            state.onlineRadioMuted -> "OnlineRadioFM â¢ Muted"
-            state.isPlaying -> "OnlineRadioFM â¢ Live"
-            else -> "OnlineRadioFM â¢ Website player"
+            state.streamFailed -> "OnlineRadioFM • Player error"
+            state.isBuffering -> "OnlineRadioFM • Buffering…"
+            state.onlineRadioMuted -> "OnlineRadioFM • Muted"
+            state.isPlaying -> "OnlineRadioFM • Live"
+            else -> "OnlineRadioFM • Website player"
         }
     }
     return when {
-        state.streamFailed -> "Offline â tap Retry"
-        state.isBuffering -> "Bufferingâ¦"
+        state.streamFailed -> "Offline — tap Retry"
+        state.isBuffering -> "Buffering…"
         state.isPlaying -> {
             val track = state.liveTrackTitle.trim()
             val info = state.streamInfo?.trim().orEmpty()
             when {
-                track.isNotBlank() && !track.equals(state.stationTitle, ignoreCase = true) -> "Live â¢ $track"
-                info.isNotBlank() -> "Live â¢ $info"
+                track.isNotBlank() && !track.equals(state.stationTitle, ignoreCase = true) -> "Live • $track"
+                info.isNotBlank() -> "Live • $info"
                 state.sleepTimerActive -> "Sleep timer active"
                 else -> "Live"
             }
@@ -1183,24 +1183,24 @@ private fun compactStatusLabel(state: NowPlayingUiState): String {
 }
 
 private fun expandedStatusLabel(state: NowPlayingUiState): String {
-    if (state.isResolving) return "Connectingâ¦"
+    if (state.isResolving) return "Connecting…"
     if (state.mode == PlaybackMode.ONLINE_RADIO_FM) {
         return when {
-            state.streamFailed -> "OnlineRadioFM â¢ Player error"
-            state.isBuffering -> "OnlineRadioFM â¢ Bufferingâ¦"
-            state.onlineRadioMuted -> "OnlineRadioFM â¢ Muted"
-            state.isPlaying -> "OnlineRadioFM â¢ Live"
-            else -> "OnlineRadioFM â¢ Website player"
+            state.streamFailed -> "OnlineRadioFM • Player error"
+            state.isBuffering -> "OnlineRadioFM • Buffering…"
+            state.onlineRadioMuted -> "OnlineRadioFM • Muted"
+            state.isPlaying -> "OnlineRadioFM • Live"
+            else -> "OnlineRadioFM • Website player"
         }
     }
     return when {
-        state.streamFailed -> "Offline â tap Retry"
-        state.isBuffering -> "Bufferingâ¦"
+        state.streamFailed -> "Offline — tap Retry"
+        state.isBuffering -> "Buffering…"
         state.isPlaying -> {
             val info = state.streamInfo?.trim().orEmpty()
             when {
-                info.isNotBlank() -> "Live â¢ $info"
-                state.sleepTimerActive -> "Live â¢ Sleep timer active"
+                info.isNotBlank() -> "Live • $info"
+                state.sleepTimerActive -> "Live • Sleep timer active"
                 else -> "Live"
             }
         }
