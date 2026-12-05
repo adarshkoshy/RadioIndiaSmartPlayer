@@ -1184,6 +1184,8 @@ private fun RadioIndiaApp(
                 onFavorite = onFavoriteCurrent,
                 isSaved = isSaved,
                 playbackMessage = playbackMessage,
+                nativeFavorites = nativeFavorites,
+                onPlayNativeFavorite = onPlayNativeFavorite,
                 onAddStream = onAddStream,
                 webStations = webStations,
                 webCatalogTitle = webCatalogTitle,
@@ -1362,6 +1364,8 @@ private fun ListenScreen(
     onFavorite: () -> Unit,
     isSaved: Boolean,
     playbackMessage: String,
+    nativeFavorites: List<NativeStreamStation> = emptyList(),
+    onPlayNativeFavorite: (NativeStreamStation) -> Unit = {},
     onAddStream: (String, String, String, String, String, String, Boolean) -> Unit,
     webStations: List<WebStation> = emptyList(),
     webCatalogTitle: String = "",
@@ -1399,19 +1403,6 @@ private fun ListenScreen(
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text("Website source", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(6.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                sources.forEachIndexed { index, source ->
-                    SegmentedButton(selected = source.id == activeSourceId,
-                        onClick = { onSourceChange(source.id) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = sources.size)) {
-                        Text(source.label)
-                    }
-                }
-            }
-        }
         resumeStation?.let { station ->
             Card(
                 onClick = { onPlayResume(station) },
@@ -1429,6 +1420,39 @@ private fun ListenScreen(
                             color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+        }
+        Text("Favourite Streams", modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (nativeFavorites.isEmpty()) {
+            Text("No favourites yet. Save a station from Discover or add a permitted stream.",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(nativeFavorites) { station ->
+                    Card(onClick = { onPlayNativeFavorite(station) }, modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (station.artworkUrl.isNotBlank()) {
+                                AsyncImage(model = station.artworkUrl, contentDescription = "${station.title} artwork",
+                                    modifier = Modifier.size(48.dp))
+                            } else {
+                                Icon(Icons.Filled.Radio, null, modifier = Modifier.size(48.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(station.title, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                                Text("Tap to play", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${station.title}")
+                        }
+                    }
                 }
             }
         }
