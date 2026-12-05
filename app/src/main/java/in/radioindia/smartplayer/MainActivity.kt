@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
     private val regionPendingSources = mutableSetOf<String>()
     private val regionCollectedStations = mutableListOf<WebStation>()
     private var regionSourceFailures = 0
+    private var currentRegionPath = "/"
     private var webStations by mutableStateOf<List<WebStation>>(emptyList())
     private var webCatalogTitle by mutableStateOf("")
     private var webCatalogUrl by mutableStateOf("")
@@ -349,6 +350,7 @@ class MainActivity : ComponentActivity() {
                         if (it == "Discover") updateDiscover()
                     },
                     onOpen = { openPage(it) },
+                    onOpenRegion = { openRegionAcrossSources(it) },
                     onFavoriteCurrent = { toggleCurrentFavorite() },
                     onRemoveFavorite = { removeFavorite(it) }
                 )
@@ -870,6 +872,7 @@ class MainActivity : ComponentActivity() {
         val enabled = enabledSources.filter { it.enabled }
         if (enabled.isEmpty()) { catalogStatus = "Enable at least one directory source in Settings."; return }
         activeTab = "Regions"
+        currentRegionPath = path
         catalogViewOpen = true
         webCatalogLoading = true
         webStations = emptyList()
@@ -1072,6 +1075,7 @@ private fun RadioIndiaApp(
     onTitleChanged: (String) -> Unit,
     onTab: (String) -> Unit,
     onOpen: (String) -> Unit,
+    onOpenRegion: (String) -> Unit = onOpen,
     onFavoriteCurrent: () -> Unit,
     onRemoveFavorite: (SavedStation) -> Unit,
     webStations: List<WebStation> = emptyList(),
@@ -1215,11 +1219,26 @@ private fun RadioIndiaApp(
                 onImport = onImportStations,
                 onExport = onExportStations
             )
-            "Regions" -> RegionsScreen(
+            "Regions" -> if (catalogViewOpen) {
+                WebsiteCatalogScreen(
+                    modifier = Modifier.padding(padding),
+                    sourceLabel = "All enabled sources",
+                    pageTitle = webCatalogTitle,
+                    stations = webStations,
+                    loading = webCatalogLoading,
+                    resolvingStation = resolvingStation,
+                    statusMessage = catalogStatus,
+                    query = webCatalogQuery,
+                    onQuery = onWebCatalogQuery,
+                    onRefresh = { openRegionAcrossSources(currentRegionPath) },
+                    onPlay = onPlayWebStation,
+                    onBack = onCloseCatalog
+                )
+            } else RegionsScreen(
                 modifier = Modifier.padding(padding),
                 search = search,
                 onSearch = { search = it },
-                onOpen = { onOpen(RADIO_HOME + it) }
+                onOpen = onOpenRegion
             )
             "Favourites" -> FavoritesScreen(
                 modifier = Modifier.padding(padding),
