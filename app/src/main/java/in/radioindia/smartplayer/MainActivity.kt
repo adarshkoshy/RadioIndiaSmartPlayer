@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
     // v3.0: the site runs in a hidden WebView; the UI is fully native.
     private var catalogWebView: WebView? = null
     private val regionCatalogViews = mutableMapOf<String, WebView>()
+    private val favoritePreloadViews = mutableMapOf<String, WebView>()
     private val regionPendingSources = mutableSetOf<String>()
     private val regionCollectedStations = mutableListOf<WebStation>()
     private var regionSourceFailures = 0
@@ -831,7 +832,11 @@ class MainActivity : ComponentActivity() {
             val station = favoritePreloadQueue.removeFirst()
             if (station.url in preloadedFavoriteStreams || !station.genre.startsWith("directory-page:")) continue
             val sourceId = station.genre.removePrefix("directory-page:")
-            val view = sourceWebView(sourceId) ?: continue
+            val source = enabledSources.firstOrNull { it.id == sourceId && it.enabled } ?: continue
+            val hosts = enabledSources.filter { it.enabled }.flatMap { it.hosts }.distinct()
+            val view = favoritePreloadViews[sourceId] ?: WebCatalog.create(
+                this, sourceId, ::onCatalogEvent, hosts
+            ).also { favoritePreloadViews[sourceId] = it }
             favoritePreloadInFlightUrl = station.url
             favoritePreloadInFlightCurrentUrl = station.url
             Log.i("RadioPlayback", "Preloading favourite station page: ${station.title}")
@@ -946,7 +951,7 @@ class MainActivity : ComponentActivity() {
                 currentPage = event.url
             }
             is CatalogEvent.EmbeddedPage -> {
-                val view = regionCatalogViews[event.station.sourceId] ?: catalogWebView
+                val view = favoritePreloadViews[event.station.sourceId] ?: regionCatalogViews[event.station.sourceId] ?: catalogWebView
                 if (view == null) {
                     resolvingStation = null
                     catalogStatus = "Could not open the station embedded player."
@@ -1202,6 +1207,8 @@ class MainActivity : ComponentActivity() {
         catalogWebView = null
         regionCatalogViews.values.forEach { WebCatalog.release(it); it.destroy() }
         regionCatalogViews.clear()
+        favoritePreloadViews.values.forEach { WebCatalog.release(it); it.destroy() }
+        favoritePreloadViews.clear()
         super.onDestroy()
     }
 }
