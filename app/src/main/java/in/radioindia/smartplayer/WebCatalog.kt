@@ -223,6 +223,7 @@ object WebCatalog {
         fun onListing(url: String, pageTitle: String, json: String) {
             background.execute {
                 val stations = parseListing(json, sourceId)
+                android.util.Log.i("WebCatalog", "Listing source=$sourceId url=$url stations=${stations.size}")
                 MAIN.post { onEvent(CatalogEvent.Listing(stations, pageTitle, url)) }
             }
         }
