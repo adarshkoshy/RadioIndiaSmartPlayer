@@ -1009,8 +1009,15 @@ class MainActivity : ComponentActivity() {
                     startNextFavoritePreload()
                     return
                 }
+                val failedStation = resolvingStation
                 resolvingStation = null
                 webCatalogLoading = false
+                streamFailed = true
+                isBuffering = false
+                isPlaying = false
+                if (failedStation != null) playingTitle = failedStation.title
+                playbackMessage = "Could not resolve a playable stream for ${failedStation?.title ?: "this station"}. " +
+                    "The broadcaster may be offline or its player may not expose a compatible stream."
                 catalogStatus = event.reason
                 loadCatalog(webCatalogUrl)
             }
@@ -1123,7 +1130,6 @@ class MainActivity : ComponentActivity() {
             if (existing?.isFavorite == true) {
                 stationDao.upsert(existing.copy(isFavorite = false))
                 stationDao.deleteIfUnused(station.pageUrl)
-                preloadedFavoriteStreams.remove(station.pageUrl)
             } else {
                 stationDao.upsert(StationEntity(
                     url = station.pageUrl,
