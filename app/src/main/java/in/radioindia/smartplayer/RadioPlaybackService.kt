@@ -8,6 +8,9 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
@@ -48,7 +51,19 @@ class RadioPlaybackService : MediaSessionService() {
         // v2.8: a stable audio session id the equalizer can attach to.
         val audioSessionId = (getSystemService(Context.AUDIO_SERVICE) as AudioManager)
             .generateAudioSessionId()
+        // Some broadcaster endpoints reject ExoPlayer's default user agent or
+        // redirect HTTPS pages to HTTP audio endpoints. Use a browser-like UA,
+        // follow cross-protocol redirects, and keep sensible connection timeouts.
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(this, httpFactory)
+        )
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
