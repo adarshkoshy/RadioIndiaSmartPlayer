@@ -108,12 +108,40 @@ jobs:
             echo "Checking app process after cold launch"
             adb -s "$DEVICE" shell pidof "$PACKAGE"
 
+            echo "Verifying the app registered its Media3 media session"
+            SESSION_FOUND=""
+            for attempt in $(seq 1 15); do
+              if adb -s "$DEVICE" shell dumpsys media_session | grep -F "$PACKAGE" >/dev/null; then
+                SESSION_FOUND="yes"
+                break
+              fi
+              sleep 2
+            done
+            if [ "$SESSION_FOUND" != "yes" ]; then
+              echo "The app media session was not registered"
+              adb -s "$DEVICE" shell dumpsys media_session || true
+              exit 1
+            fi
+
             echo "Sending app to background and restoring it"
             adb -s "$DEVICE" shell input keyevent KEYCODE_HOME
             sleep 3
             adb -s "$DEVICE" shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
             sleep 10
             adb -s "$DEVICE" shell pidof "$PACKAGE"
+
+            echo "Simulating Wi-Fi interruption and recovery"
+            adb -s "$DEVICE" shell svc wifi disable
+            sleep 5
+            adb -s "$DEVICE" shell svc wifi enable
+            sleep 10
+            adb -s "$DEVICE" shell pidof "$PACKAGE"
+            adb -s "$DEVICE" shell dumpsys media_session > /tmp/media-session-after-network.txt
+            if ! grep -F "$PACKAGE" /tmp/media-session-after-network.txt >/dev/null; then
+              echo "The media session disappeared after network recovery"
+              cat /tmp/media-session-after-network.txt
+              exit 1
+            fi
 
             echo "Capturing UI screenshot and diagnostic state"
             mkdir -p emulator-results
@@ -127,7 +155,7 @@ jobs:
               exit 1
             fi
 
-            echo "Smoke checks passed: install, cold launch, process alive, background and relaunch"
+            echo "Smoke checks passed: install, cold launch, media session registration, background/relaunch, Wi-Fi interruption/recovery, and no fatal crash"
 
       - name: Upload emulator diagnostics
         if: always()
