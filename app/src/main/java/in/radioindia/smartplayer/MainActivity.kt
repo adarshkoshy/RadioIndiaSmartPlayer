@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity() {
                     onWebCatalogQuery = { webCatalogQuery = it },
                     onReloadCatalog = { loadCatalog(webCatalogUrl.ifBlank { activeSource.home }) },
                     onPlayWebStation = { playWebStation(it) },
+                    onSaveWebFavorite = { saveWebFavorite(it) },
                     catalogViewOpen = catalogViewOpen,
                     onCloseCatalog = { catalogViewOpen = false },
                     favorites = favorites,
@@ -269,9 +270,7 @@ class MainActivity : ComponentActivity() {
                     nativeFavorites = nativeFavorites,
                     recentStreams = recentStreams,
                     onRemoveNativeFavorite = { removeNativeFavorite(it) },
-                    onPlayNativeFavorite = {
-                        playAuthorizedStream(it.title, it.url, false, it.artworkUrl, it.region, it.language, it.genre)
-                    },
+                    onPlayNativeFavorite = { playFavoriteStation(it) },
                     discoverStations = discoverStations,
                     discoverQuery = discoverQuery,
                     onDiscoverQuery = {
@@ -923,6 +922,31 @@ class MainActivity : ComponentActivity() {
         }
     }
     /** v3.0: user tapped a station card: resolve its stream silently. */
+    private fun playFavoriteStation(station: NativeStreamStation) {
+        if (station.genre.startsWith("directory:")) {
+            val sourceId = station.genre.removePrefix("directory:")
+            playWebStation(WebStation(station.title, station.url, station.artworkUrl, sourceId))
+        } else {
+            playAuthorizedStream(station.title, station.url, false, station.artworkUrl, station.region, station.language, station.genre)
+        }
+    }
+
+    private fun saveWebFavorite(station: WebStation) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val existing = stationDao.findByUrl(station.pageUrl)
+            stationDao.upsert(StationEntity(
+                url = station.pageUrl,
+                title = station.title,
+                artworkUrl = station.artworkUrl,
+                isFavorite = true,
+                lastPlayedAt = existing?.lastPlayedAt ?: 0L,
+                region = existing?.region.orEmpty(),
+                language = existing?.language.orEmpty(),
+                genre = "directory:${station.sourceId}"
+            ))
+            loadNativeStations()
+        }
+    }
     private fun playWebStation(station: WebStation) {
         val view = regionCatalogViews[station.sourceId] ?: catalogWebView
         if (view == null) {
@@ -1087,6 +1111,7 @@ private fun RadioIndiaApp(
     onWebCatalogQuery: (String) -> Unit = {},
     onReloadCatalog: () -> Unit = {},
     onPlayWebStation: (WebStation) -> Unit = {},
+    onSaveWebFavorite: (WebStation) -> Unit = {},
     catalogViewOpen: Boolean = false,
     onCloseCatalog: () -> Unit = {}
 ) {
@@ -1232,6 +1257,7 @@ private fun RadioIndiaApp(
                     onQuery = onWebCatalogQuery,
                     onRefresh = { openRegionAcrossSources(currentRegionPath) },
                     onPlay = onPlayWebStation,
+                    onSaveFavorite = onSaveWebFavorite,
                     onBack = onCloseCatalog
                 )
             } else RegionsScreen(
