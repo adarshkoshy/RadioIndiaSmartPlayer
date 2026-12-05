@@ -1,6 +1,7 @@
 package `in`.radioindia.smartplayer
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,8 +53,8 @@ internal object FmRadioCapabilityDetector {
         val packageManager = context.packageManager
         val fmAppInstalled = try {
             val appInfo = packageManager.getApplicationInfo("com.android.fmradio", 0)
-            (appInfo.flags and PackageManager.FLAG_SYSTEM) != 0 ||
-                (appInfo.flags and PackageManager.FLAG_UPDATED_SYSTEM_APP) != 0
+            (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
         } catch (_: PackageManager.NameNotFoundException) {
             false
         }
