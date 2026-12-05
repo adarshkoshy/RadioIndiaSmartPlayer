@@ -1265,34 +1265,11 @@ private fun ListenScreen(
                 Text("Add stream")
             }
         }
-        // Websites remain the catalogue and official playback surfaces. No stream URLs are scraped or re-hosted.
-        AndroidView(
-            modifier = Modifier.fillMaxSize().padding(top = 6.dp),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.mediaPlaybackRequiresUserGesture = true
-                    webChromeClient = WebChromeClient()
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            url?.let(onPageChanged)
-                            onTitle(view?.title?.takeIf { it.isNotBlank() } ?: "Radio India")
-                        }
-                        override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                            // Only pages hosted by the embedded sources may load.
-                            return url?.let { !isAllowedWebUrl(it) } ?: true
-                        }
-                    }
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    loadUrl(currentPage)
-                    webViewProvider(this)
-                }
-            },
-            update = { view ->
-                if (view.url != currentPage && isAllowedWebUrl(currentPage)) view.loadUrl(currentPage)
-                webViewProvider(view)
-            }
+        NativeDirectoryPanel(
+            source = sources.firstOrNull { it.id == activeSourceId } ?: sources.first(),
+            currentPage = currentPage,
+            onOpenPage = { url -> onPageChanged(url) },
+            onAddStream = { showStreamDialog = true }
         )
     }
 
