@@ -106,4 +106,4 @@ object StationTransfer {
         val uri = android.net.Uri.parse(value)
         return uri.scheme == "https" && !uri.host.isNullOrBlank()
     }
-}
+}

@@ -1,5 +1,6 @@
 package `in`.radioindia.smartplayer
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,25 +19,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FilterAltOff
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,9 +58,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import `in`.radioindia.smartplayer.ui.StudioRadii
+import `in`.radioindia.smartplayer.ui.StudioSpacing
+import `in`.radioindia.smartplayer.ui.withTabularNumerals
 
 /** Sort orders offered by the Discover catalogue. */
 val discoverSortOrders = listOf(
@@ -67,10 +74,8 @@ val discoverSortOrders = listOf(
 )
 
 /**
- * v2.4/v2.5 Discover: name search, region / language / genre filter chips,
- * a sort control, and the station management layer — long-press multi-select
- * with bulk delete, per-station edit and favourite toggle, and catalogue
- * import / export actions.
+ * Searchable native station catalogue with region, language, and genre filters,
+ * sort controls, multi-select batch deletion, and JSON import/export actions.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -104,120 +109,230 @@ fun DiscoverScreen(
     val filtersActive = query.isNotBlank() || regionFilter.isNotBlank() ||
         languageFilter.isNotBlank() || genreFilter.isNotBlank()
 
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Discover stations",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Search your native catalogue by name, or filter by region, language and genre.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (!selectionMode) {
-                CatalogueActionsMenu(onImport = onImport, onExport = onExport)
+    val clearAllFilters: () -> Unit = {
+        onQuery("")
+        onRegionFilter("")
+        onLanguageFilter("")
+        onGenreFilter("")
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            horizontal = StudioSpacing.screenHorizontal,
+            vertical = 12.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "discover_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Discover stations",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Search and manage your local station catalogue.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (!selectionMode) {
+                    CatalogueActionsMenu(onImport = onImport, onExport = onExport)
+                }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQuery,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search by station name") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) {
-                    Icon(Icons.Filled.Close, null)
+
+        item(key = "discover_search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQuery,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search by station name") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onQuery("") },
+                            modifier = Modifier.size(StudioSpacing.minTouchTarget)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                shape = StudioRadii.cardShape,
+                singleLine = true
+            )
+        }
+
+        item(key = "discover_filters") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChipRow(
+                    label = "Region",
+                    options = stationRegions,
+                    selected = regionFilter,
+                    onSelect = onRegionFilter
+                )
+                FilterChipRow(
+                    label = "Language",
+                    options = stationLanguages,
+                    selected = languageFilter,
+                    onSelect = onLanguageFilter
+                )
+                FilterChipRow(
+                    label = "Genre",
+                    options = stationGenres,
+                    selected = genreFilter,
+                    onSelect = onGenreFilter
+                )
+                if (filtersActive) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = clearAllFilters) {
+                            Icon(
+                                imageVector = Icons.Rounded.FilterAltOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Clear filters")
+                        }
+                    }
                 }
-            },
-            shape = RoundedCornerShape(24.dp),
-            singleLine = true
-        )
-        Spacer(Modifier.height(10.dp))
-        FilterChipRow(label = "Region", options = stationRegions, selected = regionFilter, onSelect = onRegionFilter)
-        Spacer(Modifier.height(6.dp))
-        FilterChipRow(label = "Language", options = stationLanguages, selected = languageFilter, onSelect = onLanguageFilter)
-        Spacer(Modifier.height(6.dp))
-        FilterChipRow(label = "Genre", options = stationGenres, selected = genreFilter, onSelect = onGenreFilter)
-        Spacer(Modifier.height(8.dp))
+            }
+        }
 
         if (selectionMode) {
-            SelectionToolbar(
-                selectedCount = selectedUrls.size,
-                onSelectAll = onSelectAll,
-                onClearSelection = onClearSelection,
-                onDeleteSelected = onDeleteSelected,
-                onExitSelection = onExitSelection
-            )
-            Spacer(Modifier.height(6.dp))
+            item(key = "selection_toolbar") {
+                SelectionToolbar(
+                    selectedCount = selectedUrls.size,
+                    onSelectAll = onSelectAll,
+                    onClearSelection = onClearSelection,
+                    onDeleteSelected = onDeleteSelected,
+                    onExitSelection = onExitSelection
+                )
+            }
         }
 
         if (stations.isEmpty()) {
-            Spacer(Modifier.height(28.dp))
-            Icon(
-                Icons.Filled.Explore,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(40.dp)
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                if (filtersActive) "No stations match your search or filters."
-                else "Your native catalogue is empty.",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (filtersActive) "Try a different station name or clear a filter."
-                else "Add an authorized stream from the Listen tab, or import a catalogue, and it will appear here.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    "${stations.size} station${if (stations.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (!selectionMode) {
-                    SortChipRow(sortOrder = sortOrder, onSortOrder = onSortOrder)
+            item(key = "discover_empty") {
+                Surface(
+                    shape = StudioRadii.cardShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp)
+                    ) {
+                        Surface(
+                            shape = StudioRadii.thumbnailShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Explore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (filtersActive) {
+                                "No stations match your filters"
+                            } else {
+                                "Your native catalogue is empty"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = if (filtersActive) {
+                                "Try another search term or reset your active filters."
+                            } else {
+                                "Add a broadcaster stream from Listen or import a saved JSON catalogue."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        if (filtersActive) {
+                            FilledTonalButton(onClick = clearAllFilters) {
+                                Text("Clear filters")
+                            }
+                        } else {
+                            Button(onClick = onImport) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import catalogue")
+                            }
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                items(stations, key = { it.url }) { station ->
-                    DiscoverStationCard(
-                        station = station,
-                        selectionMode = selectionMode,
-                        selected = station.url in selectedUrls,
-                        onToggleSelected = { onToggleSelected(station) },
-                        onPlay = { onPlay(station) },
-                        onToggleFavorite = { onToggleFavorite(station) },
-                        onEdit = { onEdit(station) },
-                        onDelete = { onDelete(station) }
-                    )
+        } else {
+            item(key = "discover_count_sort") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = StudioRadii.pillShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = "${stations.size} station${if (stations.size == 1) "" else "s"}",
+                            style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    if (!selectionMode) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            SortChipRow(sortOrder = sortOrder, onSortOrder = onSortOrder)
+                        }
+                    }
                 }
+            }
+
+            items(stations, key = { it.url }) { station ->
+                DiscoverStationCard(
+                    station = station,
+                    selectionMode = selectionMode,
+                    selected = station.url in selectedUrls,
+                    onToggleSelected = { onToggleSelected(station) },
+                    onPlay = { onPlay(station) },
+                    onToggleFavorite = { onToggleFavorite(station) },
+                    onEdit = { onEdit(station) },
+                    onDelete = { onDelete(station) }
+                )
             }
         }
     }
 }
 
-/** Overflow menu holding the v2.5 catalogue import / export actions. */
 @Composable
 private fun CatalogueActionsMenu(
     onImport: () -> Unit,
@@ -225,25 +340,33 @@ private fun CatalogueActionsMenu(
 ) {
     Box {
         var menuOpen by remember { mutableStateOf(false) }
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "Catalogue actions")
+        IconButton(
+            onClick = { menuOpen = true },
+            modifier = Modifier.size(StudioSpacing.minTouchTarget)
+        ) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = "Catalogue actions")
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
                 text = { Text("Import stations") },
-                leadingIcon = { Icon(Icons.Filled.Download, null) },
-                onClick = { menuOpen = false; onImport() }
+                leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onImport()
+                }
             )
             DropdownMenuItem(
                 text = { Text("Export stations") },
-                leadingIcon = { Icon(Icons.Filled.Upload, null) },
-                onClick = { menuOpen = false; onExport() }
+                leadingIcon = { Icon(Icons.Rounded.Upload, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onExport()
+                }
             )
         }
     }
 }
 
-/** Toolbar shown while the Discover list is in multi-select mode. */
 @Composable
 private fun SelectionToolbar(
     selectedCount: Int,
@@ -253,18 +376,17 @@ private fun SelectionToolbar(
     onExitSelection: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = StudioRadii.cardShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "$selectedCount selected",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                text = "$selectedCount selected",
+                style = MaterialTheme.typography.titleSmall.withTabularNumerals(),
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f)
             )
@@ -272,17 +394,21 @@ private fun SelectionToolbar(
             TextButton(onClick = onClearSelection) { Text("Clear") }
             IconButton(
                 onClick = onDeleteSelected,
-                enabled = selectedCount > 0
+                enabled = selectedCount > 0,
+                modifier = Modifier.size(StudioSpacing.minTouchTarget)
             ) {
                 Icon(
-                    Icons.Filled.Delete,
+                    imageVector = Icons.Rounded.Delete,
                     contentDescription = "Delete $selectedCount selected stations",
                     tint = MaterialTheme.colorScheme.error
                 )
             }
-            IconButton(onClick = onExitSelection) {
+            IconButton(
+                onClick = onExitSelection,
+                modifier = Modifier.size(StudioSpacing.minTouchTarget)
+            ) {
                 Icon(
-                    Icons.Filled.Close,
+                    imageVector = Icons.Rounded.Close,
                     contentDescription = "Leave selection mode",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -291,7 +417,6 @@ private fun SelectionToolbar(
     }
 }
 
-/** Sort chips: Title A–Z, Title Z–A and Recently played. */
 @Composable
 private fun SortChipRow(
     sortOrder: String,
@@ -299,7 +424,8 @@ private fun SortChipRow(
 ) {
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         discoverSortOrders.forEach { (label, value) ->
             FilterChip(
@@ -307,7 +433,6 @@ private fun SortChipRow(
                 onClick = { onSortOrder(value) },
                 label = { Text(label) }
             )
-            Spacer(Modifier.width(6.dp))
         }
     }
 }
@@ -331,14 +456,27 @@ private fun DiscoverStationCard(
                 onClick = { if (selectionMode) onToggleSelected() else onPlay() },
                 onLongClick = onToggleSelected
             ),
-        shape = RoundedCornerShape(20.dp),
+        shape = StudioRadii.cardShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer
-            else MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (station.artworkUrl.isNotBlank()) {
@@ -348,39 +486,43 @@ private fun DiscoverStationCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(StudioRadii.thumbnailShape)
                 )
             } else {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = StudioRadii.thumbnailShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(52.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Filled.Radio,
+                            imageVector = Icons.Rounded.Radio,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
-                    station.title,
-                    fontWeight = FontWeight.SemiBold,
+                    text = station.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 val meta = listOf(station.region, station.language, station.genre)
-                    .filter { it.isNotBlank() }
+                    .filter { it.isNotBlank() && !it.startsWith("directory-") }
                     .joinToString(" • ")
                 if (meta.isNotBlank()) {
                     Text(
-                        meta,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -388,21 +530,35 @@ private fun DiscoverStationCard(
                 }
                 if (station.isFavorite) {
                     Text(
-                        "Favourite",
+                        text = "Pinned favourite",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
             if (selectionMode) {
-                Checkbox(checked = selected, onCheckedChange = { onToggleSelected() })
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onToggleSelected() },
+                    modifier = Modifier.size(StudioSpacing.minTouchTarget)
+                )
             } else {
-                IconButton(onClick = onToggleFavorite) {
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.size(StudioSpacing.minTouchTarget)
+                ) {
                     Icon(
-                        if (station.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        contentDescription = if (station.isFavorite) "Remove ${station.title} from favourites"
-                        else "Add ${station.title} to favourites",
-                        tint = MaterialTheme.colorScheme.tertiary
+                        imageVector = if (station.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (station.isFavorite) {
+                            "Remove ${station.title} from favourites"
+                        } else {
+                            "Add ${station.title} to favourites"
+                        },
+                        tint = if (station.isFavorite) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
                 StationMenu(onPlay = onPlay, onEdit = onEdit, onDelete = onDelete)
@@ -411,7 +567,6 @@ private fun DiscoverStationCard(
     }
 }
 
-/** Per-station overflow menu: play, edit details, delete. */
 @Composable
 private fun StationMenu(
     onPlay: () -> Unit,
@@ -420,24 +575,36 @@ private fun StationMenu(
 ) {
     Box {
         var menuOpen by remember { mutableStateOf(false) }
-        IconButton(onClick = { menuOpen = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "Manage station")
+        IconButton(
+            onClick = { menuOpen = true },
+            modifier = Modifier.size(StudioSpacing.minTouchTarget)
+        ) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = "Manage station")
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
                 text = { Text("Play station") },
-                leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
-                onClick = { menuOpen = false; onPlay() }
+                leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onPlay()
+                }
             )
             DropdownMenuItem(
                 text = { Text("Edit details") },
-                leadingIcon = { Icon(Icons.Filled.Edit, null) },
-                onClick = { menuOpen = false; onEdit() }
+                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onEdit()
+                }
             )
             DropdownMenuItem(
                 text = { Text("Delete station") },
-                leadingIcon = { Icon(Icons.Filled.Delete, null) },
-                onClick = { menuOpen = false; onDelete() }
+                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onDelete()
+                }
             )
         }
     }
@@ -452,25 +619,24 @@ private fun FilterChipRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            label,
+            text = label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(64.dp)
+            modifier = Modifier.width(68.dp)
         )
         Row(
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(
                 selected = selected.isEmpty(),
                 onClick = { onSelect("") },
                 label = { Text("All") }
             )
-            Spacer(Modifier.width(6.dp))
             options.forEach { option ->
-                Spacer(Modifier.width(6.dp))
                 FilterChip(
                     selected = selected == option,
                     onClick = { onSelect(if (selected == option) "" else option) },

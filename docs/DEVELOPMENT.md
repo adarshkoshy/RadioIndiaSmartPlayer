@@ -58,4 +58,4 @@ For physical-device checks, verify:
 ## Repository documentation
 
 - [Architecture](ARCHITECTURE.md)
-- [Known limitations and roadmap](KNOWN_LIMITATIONS.md)
+- [Known limitations and roadmap](KNOWN_LIMITATIONS.md)

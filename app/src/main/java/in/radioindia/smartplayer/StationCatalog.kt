@@ -5,17 +5,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,11 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import `in`.radioindia.smartplayer.data.StationEntity
+import `in`.radioindia.smartplayer.ui.StudioRadii
+import java.net.URI
 
 /**
- * A station in the native catalogue. Station data comes only from user-added
- * authorized streams (or a future authorized catalogue feed); RadioIndia.in
- * itself remains embedded through the WebView and is never scraped.
+ * A station in the native catalogue. Station data comes from user-added
+ * authorized streams or resolved directory streams.
  */
 data class NativeStreamStation(
     val title: String,
@@ -79,6 +82,30 @@ val stationGenres = listOf(
     "Pop", "Rock", "Sports", "Talk", "Youth"
 )
 
+private fun isValidHttpsUrl(raw: String): Boolean {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return false
+    return try {
+        val uri = URI(trimmed)
+        uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun isValidStreamUrl(raw: String, allowHttp: Boolean): Boolean {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return false
+    return try {
+        val uri = URI(trimmed)
+        val schemeOk = uri.scheme.equals("https", ignoreCase = true) ||
+            (allowHttp && uri.scheme.equals("http", ignoreCase = true))
+        schemeOk && !uri.host.isNullOrBlank()
+    } catch (_: Exception) {
+        false
+    }
+}
+
 /** Read-only dropdown used for region, language and genre selection in forms. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +123,7 @@ fun DropdownSelector(
             readOnly = true,
             label = { Text(fieldLabel) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            shape = StudioRadii.pillShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -124,18 +152,16 @@ fun DropdownSelector(
     }
 }
 
-/**
- * The name, stream URL, artwork URL and tag fields shared by the Add Stream
- * and Edit Station dialogs, so both forms stay identical in shape.
- */
 @Composable
 private fun StationFormFields(
     stationName: String,
     onStationName: (String) -> Unit,
     streamUrl: String,
     onStreamUrl: (String) -> Unit,
+    streamUrlError: String?,
     artworkUrl: String,
     onArtworkUrl: (String) -> Unit,
+    artworkUrlError: String?,
     region: String,
     onRegion: (String) -> Unit,
     language: String,
@@ -148,20 +174,35 @@ private fun StationFormFields(
         onValueChange = onStationName,
         label = { Text("Station name") },
         singleLine = true,
+        shape = StudioRadii.pillShape,
         modifier = Modifier.fillMaxWidth()
     )
     OutlinedTextField(
         value = streamUrl,
         onValueChange = onStreamUrl,
         label = { Text("Stream URL (HTTPS)") },
+        placeholder = { Text("https://stream.example.com/live.aac") },
+        isError = streamUrlError != null,
+        supportingText = {
+            Text(
+                text = streamUrlError ?: "Direct HTTPS audio stream URL (.mp3, .aac, .m3u8)",
+                style = MaterialTheme.typography.bodySmall
+            )
+        },
         singleLine = true,
+        shape = StudioRadii.pillShape,
         modifier = Modifier.fillMaxWidth()
     )
     OutlinedTextField(
         value = artworkUrl,
         onValueChange = onArtworkUrl,
         label = { Text("Artwork URL (optional HTTPS)") },
+        isError = artworkUrlError != null,
+        supportingText = artworkUrlError?.let { msg ->
+            { Text(text = msg, style = MaterialTheme.typography.bodySmall) }
+        },
         singleLine = true,
+        shape = StudioRadii.pillShape,
         modifier = Modifier.fillMaxWidth()
     )
     DropdownSelector(
@@ -185,8 +226,8 @@ private fun StationFormFields(
 }
 
 /**
- * v2.4 Add Stream form: station name, stream URL, artwork URL, region,
- * language, genre and a favourite option.
+ * Add Stream form: station name, HTTPS stream URL, optional HTTPS artwork URL,
+ * region, language, genre, and a favourite toggle.
  */
 @Composable
 fun AddStationDialog(
@@ -209,51 +250,78 @@ fun AddStationDialog(
     var genre by remember { mutableStateOf("") }
     var saveToFavorites by remember { mutableStateOf(true) }
 
+    val streamValid = isValidHttpsUrl(streamUrl)
+    val streamError = if (streamUrl.isNotBlank() && !streamValid) {
+        "Enter a valid https:// stream URL."
+    } else {
+        null
+    }
+    val artworkValid = artworkUrl.isBlank() || isValidHttpsUrl(artworkUrl)
+    val artworkError = if (artworkUrl.isNotBlank() && !artworkValid) {
+        "Artwork URL must use https://."
+    } else {
+        null
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add an authorized stream") },
+        shape = StudioRadii.cardShape,
+        title = {
+            Text(
+                text = "Add an authorized stream",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    "Enter a direct stream URL provided by the broadcaster or otherwise " +
-                        "explicitly permitted for use. The app does not extract streams " +
-                        "from RadioIndia.in.",
+                    text = "Enter a direct HTTPS stream URL provided by the broadcaster. Saved stations stay in your local database.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 StationFormFields(
-                    stationName = stationName, onStationName = { stationName = it },
-                    streamUrl = streamUrl, onStreamUrl = { streamUrl = it },
-                    artworkUrl = artworkUrl, onArtworkUrl = { artworkUrl = it },
-                    region = region, onRegion = { region = it },
-                    language = language, onLanguage = { language = it },
-                    genre = genre, onGenre = { genre = it }
+                    stationName = stationName,
+                    onStationName = { stationName = it },
+                    streamUrl = streamUrl,
+                    onStreamUrl = { streamUrl = it },
+                    streamUrlError = streamError,
+                    artworkUrl = artworkUrl,
+                    onArtworkUrl = { artworkUrl = it },
+                    artworkUrlError = artworkError,
+                    region = region,
+                    onRegion = { region = it },
+                    language = language,
+                    onLanguage = { language = it },
+                    genre = genre,
+                    onGenre = { genre = it }
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { saveToFavorites = !saveToFavorites }
+                ) {
                     Checkbox(
                         checked = saveToFavorites,
                         onCheckedChange = { saveToFavorites = it }
                     )
                     Text(
-                        "Save to native favourites",
-                        modifier = Modifier
-                            .clickable { saveToFavorites = !saveToFavorites }
-                            .padding(end = 8.dp)
+                        text = "Pin to favourites",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(end = 8.dp)
                     )
                 }
-                Text(
-                    "The station is stored in your local database only.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = stationName.isNotBlank() && streamUrl.isNotBlank(),
+            Button(
+                enabled = stationName.isNotBlank() && streamValid && artworkValid,
                 onClick = {
                     onAdd(
                         stationName.trim(),
@@ -266,16 +334,20 @@ fun AddStationDialog(
                     )
                     onDismiss()
                 }
-            ) { Text("Add and play") }
+            ) {
+                Text("Add and play")
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
         }
     )
 }
 
 /**
- * v2.5 station management: edit any field of an existing station, or delete
+ * Station management dialog: edit any field of an existing station, or delete
  * it from the database entirely (favourite flag and history included).
  */
 @Composable
@@ -292,25 +364,57 @@ fun EditStationDialog(
     var language by remember(station) { mutableStateOf(station.language) }
     var genre by remember(station) { mutableStateOf(station.genre) }
 
+    val allowExistingHttp = station.url.startsWith("http://", ignoreCase = true)
+    val streamValid = isValidStreamUrl(streamUrl, allowHttp = allowExistingHttp)
+    val streamError = if (streamUrl.isNotBlank() && !streamValid) {
+        "Enter a valid https:// stream URL."
+    } else if (streamUrl.isNotBlank() && !isValidHttpsUrl(streamUrl)) {
+        "HTTPS is recommended for reliable playback."
+    } else {
+        null
+    }
+    val artworkValid = artworkUrl.isBlank() || isValidHttpsUrl(artworkUrl)
+    val artworkError = if (artworkUrl.isNotBlank() && !artworkValid) {
+        "Artwork URL must use https://."
+    } else {
+        null
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit station") },
+        shape = StudioRadii.cardShape,
+        title = {
+            Text(
+                text = "Edit station",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 StationFormFields(
-                    stationName = stationName, onStationName = { stationName = it },
-                    streamUrl = streamUrl, onStreamUrl = { streamUrl = it },
-                    artworkUrl = artworkUrl, onArtworkUrl = { artworkUrl = it },
-                    region = region, onRegion = { region = it },
-                    language = language, onLanguage = { language = it },
-                    genre = genre, onGenre = { genre = it }
+                    stationName = stationName,
+                    onStationName = { stationName = it },
+                    streamUrl = streamUrl,
+                    onStreamUrl = { streamUrl = it },
+                    streamUrlError = streamError,
+                    artworkUrl = artworkUrl,
+                    onArtworkUrl = { artworkUrl = it },
+                    artworkUrlError = artworkError,
+                    region = region,
+                    onRegion = { region = it },
+                    language = language,
+                    onLanguage = { language = it },
+                    genre = genre,
+                    onGenre = { genre = it }
                 )
                 Text(
-                    "The favourite flag and listening history of this station are kept. " +
-                        "Changing the stream URL moves the station; the old entry is removed.",
+                    text = "Favourite status and listening history stay attached. Changing the stream URL moves the station to the new address.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -320,12 +424,17 @@ fun EditStationDialog(
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Delete this station", color = MaterialTheme.colorScheme.error) }
+                ) {
+                    Text(
+                        text = "Delete this station",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = stationName.isNotBlank() && streamUrl.isNotBlank(),
+            Button(
+                enabled = stationName.isNotBlank() && streamValid && artworkValid,
                 onClick = {
                     onSave(
                         station.copy(
@@ -339,10 +448,14 @@ fun EditStationDialog(
                     )
                     onDismiss()
                 }
-            ) { Text("Save") }
+            ) {
+                Text("Save")
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
         }
     )
 }

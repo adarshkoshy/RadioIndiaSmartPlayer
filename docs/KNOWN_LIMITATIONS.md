@@ -2,9 +2,9 @@
 
 ## OnlineRadioFM.in
 
-**Current behavior:** selecting an OnlineRadioFM station loads its original station page in an invisible, attached in-app WebView. The app's native screens remain visible; top-level navigation to external hosts is blocked rather than handed to a browser.
+**Current behavior:** selecting OnlineRadioFM opens the site in an in-app WebView. The site is visible while browsing so users can choose stations through its own interface. Top-level navigation to external hosts is blocked rather than handed to a browser.
 
-**Why it is not a native Media3 stream:** the directory's [Terms of Service](https://onlineradiofm.in/terms-of-service) prohibit data mining/scraping and similar extraction methods. The app therefore does not harvest direct stream URLs from OnlineRadioFM pages. The website controls playback. The hidden WebView allows page audio to run without displaying a separate web-player screen, subject to Android/WebView lifecycle limits.
+**Why it is not a native Media3 stream:** the directory's [Terms of Service](https://onlineradiofm.in/terms-of-service) prohibit data mining/scraping and similar extraction methods. The app therefore does not harvest direct stream URLs from OnlineRadioFM pages. The website controls playback. The app does not scrape station listings, artwork, or stream URLs. Website audio is subject to Android/WebView lifecycle limits.
 
 **Consequences:**
 - The Now Playing transport button mutes/unmutes accessible page audio instead of pausing the website player. Cross-origin embedded players may not be script-accessible, so the mute action may not affect every player; the site's own controls remain authoritative.
@@ -41,3 +41,6 @@ A chipset family or Android feature flag alone does not prove that the device ex
 3. Add physical-device diagnostics for Media3 and WebView playback without collecting personal data.
 4. Implement FM vendor adapters only for confirmed device/firmware targets.
 5. Keep WebView player state reporting best-effort and limited to page-exposed media events; do not attempt to bypass cross-origin isolation.
+
+
+
