@@ -1,11 +1,17 @@
-# Radio India Smart Player — Material You + Room + Media3 (v2.8)
+# Radio India Smart Player — Material You + Room + Media3 (v2.9)
 
-## What's new in v2.8 — Equalizer & Stream Quality
+## What's new in v2.9 — Sound Boost
+- **Bass boost, stereo widening and a loudness boost for the native background player**: the equalizer dialog (Tune button in the mini-player) gains a **Sound boost** section — a bass boost slider and a stereo width slider (both 0-100%) and a loudness boost slider (up to +10 dB) that helps with streams broadcasting at low volume.
+- **Independent, failure-tolerant effects**: bass boost (`BassBoost`), stereo widening (`Virtualizer`) and loudness (`LoudnessEnhancer`) each attach to the same pre-generated audio session the equalizer uses. If the device's audio engine rejects one of them, the others keep working and the missing one simply stays inactive — the UI never blocks on it.
+- **Nothing runs silently**: an effect is only enabled while its slider is above zero, so level 0 always means fully off, and stored strengths are re-applied before playback whenever the service starts.
+- **All boost levels persist locally** (SharedPreferences: `fx_bass` / `fx_widen` / `fx_gain_mb`), exactly like the equalizer settings, and survive app restarts.
+- App version updated to 2.9 (versionCode 11). No database schema change and no new permissions — the upgrade from v2.8 is a plain app update.
+
+## What was in v2.8 — Equalizer & Stream Quality
 - **Five-band equalizer for the native background player**: a new Tune button in the mini-player opens the equalizer — an enable switch, the device's own presets (Normal, Classical, Dance, Jazz, Pop, Rock, …) as chips, and per-band custom level sliders with frequency (60 Hz – 1 kHz…) and dB labels. The band count, frequency centers and level range are read from the device's audio engine at runtime, so they always match what the hardware supports.
 - **Equalizer settings persist**: the enabled flag, the chosen preset and every custom band level are stored locally (SharedPreferences). Whenever the playback service starts, it re-attaches the equalizer to the player's audio session and re-applies your stored curve before enabling the effect — the sound stays the way you left it across app restarts.
 - **Live stream quality readout**: while a native stream plays, the mini-player's health line shows what the stream actually delivers — codec (AAC / MP3 / Opus / FLAC / Dolby Digital…), sample rate, bitrate and channel layout, e.g. `LIVE RADIO • AAC • 44.1 kHz • 128 kbps • stereo`. Anything the stream doesn't advertise is simply omitted.
 - **Engine details**: the player now owns a pre-generated, stable audio session id (`AudioManager.generateAudioSessionId` passed to `ExoPlayer.Builder.setAudioSessionId`) so the effect can attach before playback starts; audio Format changes are published from the service to the UI through shared in-process state.
-- App version updated to 2.8 (versionCode 10). No database schema change and no new permissions — the upgrade from v2.7 is a plain app update.
 
 ## What was in v2.7 — Playback & Stability
 - **One-tap retry after a stream failure**: when a live stream drops or fails to load, the mini-player's play button turns into a **reconnect** button that replays the last stream (prepare + play). The error message names the error and points at the retry button.
@@ -60,22 +66,22 @@
 Listening history (`lastPlayedAt`) is device-local and never exported, so imports never distort the receiving device's Recently played ordering.
 
 ## Data and privacy
-Station names, direct stream URLs, artwork URLs, region, language, genre, favourite state and last-played timestamps are stored locally in Room. The equalizer configuration (enabled flag, preset, band levels) is stored locally in SharedPreferences. None of it is uploaded by this app. Export only happens when you choose a file through the system picker; import only reads files you pick. The last-played station remembered for the resume chip is also device-local.
+Station names, direct stream URLs, artwork URLs, region, language, genre, favourite state and last-played timestamps are stored locally in Room. The equalizer configuration (enabled flag, preset, band levels) and the sound boost levels (bass, stereo width, loudness gain) are stored locally in SharedPreferences. None of it is uploaded by this app. Export only happens when you choose a file through the system picker; import only reads files you pick. The last-played station remembered for the resume chip is also device-local.
 
 ## Website boundary (RadioIndia.in & RadiosIndia.com)
 RadioIndia.in and RadiosIndia.com are embedded as directories and website playback surfaces through the WebView. The app does not scrape station listings from either site, extract stream URLs, proxy audio or rehost third-party broadcasts — navigation is limited to each site's own hosts, and both sites play audio in their own player inside the WebView. Native catalogue listings are built only from user-added authorized streams, imported files you choose, or a permitted API/feed if one becomes available in a future version.
 
-## Upgrade notes (v2.7 → v2.8)
-- No schema change: database stays at schema version 2, so the upgrade from v2.7 is a plain app update (coming from v2.3/v2.4, `MIGRATION_1_2` still applies).
-- No new permissions. The equalizer attaches to the app's own audio session, which needs no extra permission.
-- The equalizer applies to the **native background player** only; audio played inside the WebView sites keeps using the sites' own players.
-- If a stream doesn't advertise codec/bitrate metadata, the quality readout gracefully falls back to the plain LIVE RADIO label.
+## Upgrade notes (v2.8 → v2.9)
+- No schema change: database stays at schema version 2, so the upgrade from v2.8 is a plain app update (coming from v2.3/v2.4, `MIGRATION_1_2` still applies).
+- No new permissions. Bass boost, stereo widening and the loudness boost attach to the app's own audio session, which needs no extra permission.
+- The sound boost effects apply to the **native background player** only; audio played inside the WebView sites keeps using the sites' own players.
+- Boost levels default to 0 (off) after the update, so existing listeners hear no change until they move a slider. If a device's audio engine does not support one of the effects, its slider simply stays inactive without affecting the others.
 
 ## Build
 1. Open in Android Studio with Android SDK 35.
 2. Sync Gradle. Dependencies: Room 2.6.1, KSP 2.0.21-1.0.28, Coil Compose 2.7.0, Media3 1.11.1 and activity-compose 1.10.0 (SAF result APIs).
 3. Build via **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-4. Test: play a stream and open the equalizer from the mini-player (Tune button); pick a preset and confirm the sound changes; toggle the equalizer off and on mid-playback; check the status line shows codec/bitrate while playing; verify the equalizer setting survives an app restart; re-test v2.7 items — screen-off playback, headphone unplug, airplane-mode reconnect, resume chip and call ducking.
+4. Test: play a stream and open the equalizer from the mini-player (Tune button); pick a preset and confirm the sound changes; adjust the Sound boost sliders (bass / width / gain) and confirm each one changes the sound while above zero and is silent at zero; verify all boost levels survive an app restart; check the status line shows codec/bitrate while playing; re-test v2.8 items — equalizer toggle, presets and custom bands; and the v2.7 items — screen-off playback, headphone unplug, airplane-mode reconnect, resume chip and call ducking.
 
 ## Remaining work
 - Full Gradle build and physical-device QA have not been run in this environment; build the project in Android Studio and fix any compilation issues that surface.
