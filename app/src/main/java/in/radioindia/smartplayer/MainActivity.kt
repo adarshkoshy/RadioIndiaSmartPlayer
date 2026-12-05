@@ -1198,6 +1198,7 @@ private fun RadioIndiaApp(
                 onPlayWebStation = onPlayWebStation,
                 catalogViewOpen = catalogViewOpen,
                 onCloseCatalog = onCloseCatalog,
+                onOpenRegions = { onTab("Regions") },
                 onTitle = onTitleChanged,
                 onPageChanged = onPageChanged
             )
@@ -1352,6 +1353,7 @@ private fun RadioIndiaApp(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Composable
 private fun ListenScreen(
     modifier: Modifier,
     currentPage: String,
@@ -1364,73 +1366,72 @@ private fun ListenScreen(
     onFavorite: () -> Unit,
     isSaved: Boolean,
     playbackMessage: String,
-    nativeFavorites: List<NativeStreamStation> = emptyList(),
-    onPlayNativeFavorite: (NativeStreamStation) -> Unit = {},
+    nativeFavorites: List<NativeStreamStation>,
+    onPlayNativeFavorite: (NativeStreamStation) -> Unit,
+    onOpenRegions: () -> Unit,
     onAddStream: (String, String, String, String, String, String, Boolean) -> Unit,
-    webStations: List<WebStation> = emptyList(),
-    webCatalogTitle: String = "",
-    webCatalogLoading: Boolean = false,
-    resolvingStation: WebStation? = null,
-    catalogStatus: String = "",
-    webCatalogQuery: String = "",
-    onWebCatalogQuery: (String) -> Unit = {},
-    onReloadCatalog: () -> Unit = {},
-    onPlayWebStation: (WebStation) -> Unit = {},
-    catalogViewOpen: Boolean = false,
-    onCloseCatalog: () -> Unit = {},
     onTitle: (String) -> Unit,
     onPageChanged: (String) -> Unit
 ) {
     var showStreamDialog by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         ) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(52.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(30.dp))
+                        Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(30.dp))
                     }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Tune in to India", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("Two live radio directories in one player", style = MaterialTheme.typography.bodyMedium,
+                    Text("All enabled radio directories in one player", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
         }
         resumeStation?.let { station ->
-            Card(
-                onClick = { onPlayResume(station) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            Card(onClick = { onPlayResume(station) }, modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-            ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.PlayCircle, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Continue listening", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer)
                         Text(station.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            color = MaterialTheme.colorScheme.onSecondaryContainer, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
         }
-        Text("Favourite Streams", modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 6.dp),
-            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Favourite Streams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f))
+            Text("${nativeFavorites.size}", style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary)
+        }
         if (nativeFavorites.isEmpty()) {
-            Text("No favourites yet. Save a station from Discover or add a permitted stream.",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.FavoriteBorder, null, modifier = Modifier.size(42.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                Text("Your favourite stations will appear here", fontWeight = FontWeight.SemiBold)
+                Text("Add a permitted stream or save one from Discover.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
         } else {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(nativeFavorites) { station ->
                     Card(onClick = { onPlayNativeFavorite(station) }, modifier = Modifier.fillMaxWidth(),
@@ -1441,13 +1442,17 @@ private fun ListenScreen(
                                 AsyncImage(model = station.artworkUrl, contentDescription = "${station.title} artwork",
                                     modifier = Modifier.size(48.dp))
                             } else {
-                                Icon(Icons.Filled.Radio, null, modifier = Modifier.size(48.dp))
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier.size(48.dp)) {
+                                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Radio, null) }
+                                }
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(station.title, fontWeight = FontWeight.SemiBold, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis)
-                                Text("Tap to play", style = MaterialTheme.typography.labelSmall,
+                                Text(listOf(station.region, station.language).filter { it.isNotBlank() }.joinToString(" • ")
+                                    .ifBlank { "Tap to play" }, style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Filled.PlayArrow, contentDescription = "Play ${station.title}")
@@ -1456,57 +1461,23 @@ private fun ListenScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Now browsing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(currentTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onOpenRegions, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Filled.Public, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Regions")
             }
-            FilledTonalIconButton(onClick = onFavorite) {
-                Icon(if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite")
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Native background player", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(playbackMessage, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            FilledTonalButton(onClick = { showStreamDialog = true }) {
+            Button(onClick = { showStreamDialog = true }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Filled.Add, null)
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(6.dp))
                 Text("Add stream")
             }
         }
-        // v3.0: a region tap opens the native station grid; the listing is
-        // read by the hidden WebView and never shown as a web page.
-        if (catalogViewOpen) {
-            WebsiteCatalogScreen(
-                modifier = Modifier.fillMaxSize(),
-                sourceLabel = sources.firstOrNull { it.id == activeSourceId }?.label ?: "Directory",
-                pageTitle = webCatalogTitle,
-                stations = webStations,
-                loading = webCatalogLoading,
-                resolvingStation = resolvingStation,
-                statusMessage = catalogStatus,
-                query = webCatalogQuery,
-                onQuery = onWebCatalogQuery,
-                onRefresh = onReloadCatalog,
-                onPlay = onPlayWebStation,
-                onBack = onCloseCatalog
-            )
-        } else {
-            NativeDirectoryPanel(
-                source = sources.firstOrNull { it.id == activeSourceId } ?: sources.first(),
-                currentPage = currentPage,
-                onOpenPage = onPageChanged,
-                onAddStream = { showStreamDialog = true }
-            )
-        }
+        Text(playbackMessage, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp),
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    if (showStreamDialog) {
-        AddStationDialog(onDismiss = { showStreamDialog = false }, onAdd = onAddStream)
-    }
+    if (showStreamDialog) AddStationDialog(onDismiss = { showStreamDialog = false }, onAdd = onAddStream)
 }
 
 /**
