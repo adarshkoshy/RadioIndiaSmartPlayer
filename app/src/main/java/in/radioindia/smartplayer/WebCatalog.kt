@@ -323,8 +323,6 @@ object WebCatalog {
             // or script cannot recreate audio after the native Stop action.
             view.evaluateJavascript(
                 "(function(){document.querySelectorAll('audio,video').forEach(function(e){try{e.pause();e.muted=true;e.removeAttribute('src');e.querySelectorAll('source').forEach(function(s){s.removeAttribute('src')});e.load();}catch(x){}});" +
-                    "if(window.AudioContext){};if(window.webkitAudioContext){};" +
-                    "if(window.__radioStopObserver){try{window.__radioStopObserver.disconnect()}catch(x){}};" +
                     "document.querySelectorAll('iframe').forEach(function(f){try{f.src='about:blank'}catch(x){}});" +
                     "})()",
                 null
