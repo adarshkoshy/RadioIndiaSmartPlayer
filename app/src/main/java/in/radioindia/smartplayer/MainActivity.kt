@@ -956,8 +956,8 @@ class MainActivity : ComponentActivity() {
     }
     /** v3.0: user tapped a station card: resolve its stream silently. */
     private fun playFavoriteStation(station: NativeStreamStation) {
-        if (station.genre.startsWith("directory-page:")) {
-            val sourceId = station.genre.removePrefix("directory-page:")
+        if (station.genre.startsWith("directory-page:") || station.genre.startsWith("directory:")) {
+            val sourceId = station.genre.removePrefix("directory-page:").removePrefix("directory:")
             playWebStation(WebStation(station.title, station.url, station.artworkUrl, sourceId))
         } else {
             playAuthorizedStream(
