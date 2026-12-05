@@ -68,8 +68,10 @@ private val WEB_SOURCES = listOf(
     WebSource("radiosindia", "RadiosIndia.com", "https://radiosindia.com", listOf("radiosindia.com", "www.radiosindia.com"))
 )
 
+private var allowedWebSources: List<WebSource> = WEB_SOURCES
+
 /** True when the URL belongs to a currently enabled directory source. */
-private fun isAllowedWebUrl(url: String, sources: List<WebSource> = WEB_SOURCES): Boolean {
+private fun isAllowedWebUrl(url: String, sources: List<WebSource> = allowedWebSources): Boolean {
     val uri = Uri.parse(url)
     if (uri.scheme != "https") return false
     val host = uri.host ?: return false
@@ -155,9 +157,10 @@ class MainActivity : ComponentActivity() {
     private var lastMediaItem: MediaItem? = null
     private var resumeStation by mutableStateOf<NativeStreamStation?>(null)
     private var playbackMessage by mutableStateOf("Add a broadcaster-authorized stream URL for native background playback.")
+    private var enabledSources by mutableStateOf(WEB_SOURCES)
     private var activeSourceId by mutableStateOf(WEB_SOURCES.first().id)
     private val activeSource: WebSource
-        get() = WEB_SOURCES.firstOrNull { it.id == activeSourceId } ?: WEB_SOURCES.first()
+        get() = enabledSources.firstOrNull { it.id == activeSourceId } ?: enabledSources.firstOrNull { it.enabled } ?: WEB_SOURCES.first()
     private var currentPage by mutableStateOf(WEB_SOURCES.first().home)
     private var currentTitle by mutableStateOf("Radio India")
     private var favorites by mutableStateOf<List<SavedStation>>(emptyList())
@@ -189,6 +192,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("radioindia_player", MODE_PRIVATE)
+        enabledSources = SourceRegistry.load(prefs, WEB_SOURCES)
+        allowedWebSources = enabledSources
+        if (enabledSources.none { it.enabled }) {
+            enabledSources = WEB_SOURCES
+            SourceRegistry.save(prefs, enabledSources)
+            allowedWebSources = enabledSources
+        }
         stationDao = StationDatabase.get(this).stationDao()
         favorites = readFavorites()
         resumeStation = readResumeStation()
@@ -784,7 +794,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun createHiddenCatalogWebView(url: String) {
         catalogWebView?.let { WebCatalog.release(it); it.destroy() }
-        catalogWebView = WebCatalog.create(this, activeSourceId, ::onCatalogEvent)
+        catalogWebView = WebCatalog.create(this, activeSourceId, ::onCatalogEvent, enabledSources.filter { it.enabled }.flatMap { it.hosts }.distinct())
         loadCatalog(url)
     }
 
