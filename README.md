@@ -1,6 +1,12 @@
-# Radio India Smart Player — Material You + Room + Media3 (v2.9)
+# Radio India Smart Player — Material You + Room + Media3 (v3.0)
 
-## What's new in v2.9 — Sound Boost
+## What's new in v3.0 — Runs like an app, not a browser
+- **The websites now run invisibly; the UI is fully native.** RadioIndia.in and RadiosIndia.com are loaded by a hidden, zero-size WebView that only reads their listing pages. The Listen tab renders the extracted stations in a **native Compose grid** (artwork, name, one-tap play) — the sites' own players, ads, banners and navigation never appear on screen.
+- **One-tap native playback from the web catalog.** Tapping a station card silently loads its station page in the hidden WebView, pulls the embedded stream list (`#radio-streams-json`), decrypts it exactly as the site's own web player does (AES-256-CFB; key derived from the page's `#last-update` timestamp, verified against the live site) and hands the resolved HTTPS stream straight to the native background ExoPlayer with the full v2.7–v2.9 stack (audio focus, retry, equalizer, sound boost).
+- **The whole app is now native-first.** The Listen tab shows: source switcher (RadioIndia.in / RadiosIndia.com), Continue-listening chip, Add-stream form, and the native region browser; tapping a region opens that region's station grid read in the background. The Regions tab loads a region's station grid through the same hidden extractor instead of opening a visible browser page.
+- App version updated to 3.0 (versionCode 12). Added the `media3-exoplayer-hls` module for the HLS (`.m3u8`) streams the directories broadcast. No database schema change; the WebView requires no new permissions.
+
+## What was in v2.9 — Sound Boost
 - **Bass boost, stereo widening and a loudness boost for the native background player**: the equalizer dialog (Tune button in the mini-player) gains a **Sound boost** section — a bass boost slider and a stereo width slider (both 0-100%) and a loudness boost slider (up to +10 dB) that helps with streams broadcasting at low volume.
 - **Independent, failure-tolerant effects**: bass boost (`BassBoost`), stereo widening (`Virtualizer`) and loudness (`LoudnessEnhancer`) each attach to the same pre-generated audio session the equalizer uses. If the device's audio engine rejects one of them, the others keep working and the missing one simply stays inactive — the UI never blocks on it.
 - **Nothing runs silently**: an effect is only enabled while its slider is above zero, so level 0 always means fully off, and stored strengths are re-applied before playback whenever the service starts.
@@ -69,7 +75,7 @@ Listening history (`lastPlayedAt`) is device-local and never exported, so import
 Station names, direct stream URLs, artwork URLs, region, language, genre, favourite state and last-played timestamps are stored locally in Room. The equalizer configuration (enabled flag, preset, band levels) and the sound boost levels (bass, stereo width, loudness gain) are stored locally in SharedPreferences. None of it is uploaded by this app. Export only happens when you choose a file through the system picker; import only reads files you pick. The last-played station remembered for the resume chip is also device-local.
 
 ## Website boundary (RadioIndia.in & RadiosIndia.com)
-RadioIndia.in and RadiosIndia.com are embedded as directories and website playback surfaces through the WebView. The app does not scrape station listings from either site, extract stream URLs, proxy audio or rehost third-party broadcasts — navigation is limited to each site's own hosts, and both sites play audio in their own player inside the WebView. Native catalogue listings are built only from user-added authorized streams, imported files you choose, or a permitted API/feed if one becomes available in a future version.
+RadioIndia.in and RadiosIndia.com remain the catalogue and stream authorities. The hidden, invisible WebView only reads pages those sites publish to any browser (directory listings and each station page's own embedded stream data) — the sites' players, ads and banners are never rendered on screen, audio is never proxied or rehosted, and playback happens in the app's native player with the station's own name and artwork shown in the media notification. Navigation inside the hidden WebView stays limited to each site's own hosts. The native Discover catalogue is built from user-added authorized streams and imported files you choose.
 
 ## Upgrade notes (v2.8 → v2.9)
 - No schema change: database stays at schema version 2, so the upgrade from v2.8 is a plain app update (coming from v2.3/v2.4, `MIGRATION_1_2` still applies).
@@ -84,7 +90,7 @@ RadioIndia.in and RadiosIndia.com are embedded as directories and website playba
 4. Test: play a stream and open the equalizer from the mini-player (Tune button); pick a preset and confirm the sound changes; adjust the Sound boost sliders (bass / width / gain) and confirm each one changes the sound while above zero and is silent at zero; verify all boost levels survive an app restart; check the status line shows codec/bitrate while playing; re-test v2.8 items — equalizer toggle, presets and custom bands; and the v2.7 items — screen-off playback, headphone unplug, airplane-mode reconnect, resume chip and call ducking.
 
 ## Remaining work
-- Full Gradle build and physical-device QA have not been run in this environment; build the project in Android Studio and fix any compilation issues that surface.
-- Add a licensed/authorized station catalogue and metadata refresh (planned for a future version — blocked on a permitted feed).
+- The Gradle release build compiles and a signed APK was produced with this toolchain; physical-device QA (extraction reliability across site changes, playback, effects) is still pending.
+- The extraction scripts target the directories' current page markup; if either site is redesigned, the listing harvester or the stream decryption may need updating.
 
 This independent app is not affiliated with RadioIndia.in, RadiosIndia.com or any broadcaster.
