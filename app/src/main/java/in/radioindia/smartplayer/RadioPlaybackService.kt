@@ -3,10 +3,12 @@ package `in`.radioindia.smartplayer
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.datasource.DefaultDataSource
@@ -39,6 +41,7 @@ import androidx.media3.session.MediaSessionService
  *   audio session right behind the equalizer, and re-apply their stored
  *   strengths before playback so the sound matches what the user configured.
  */
+@OptIn(UnstableApi::class)
 class RadioPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
 
@@ -49,8 +52,8 @@ class RadioPlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
         // v2.8: a stable audio session id the equalizer can attach to.
-        val audioSessionId = (getSystemService(Context.AUDIO_SERVICE) as AudioManager)
-            .generateAudioSessionId()
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val audioSessionId = audioManager?.generateAudioSessionId() ?: AudioManager.ERROR
         // Some broadcaster endpoints reject ExoPlayer's default user agent or
         // redirect HTTPS pages to HTTP audio endpoints. Use a browser-like UA,
         // follow cross-protocol redirects, and keep sensible connection timeouts.
@@ -68,18 +71,33 @@ class RadioPlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-        player.setAudioSessionId(audioSessionId)
+        val effectiveSessionId = if (audioSessionId != AudioManager.ERROR && audioSessionId > 0) {
+            player.setAudioSessionId(audioSessionId)
+            audioSessionId
+        } else {
+            player.audioSessionId
+        }
         val prefs = getSharedPreferences("radioindia_player", MODE_PRIVATE)
-        EqualizerManager.attach(audioSessionId, prefs)
-        // v2.9: bass boost / stereo widening / loudness on the same session.
-        AudioEffectsManager.attach(audioSessionId, prefs)
+        if (effectiveSessionId > 0) {
+            EqualizerManager.attach(effectiveSessionId, prefs)
+            // v2.9: bass boost / stereo widening / loudness on the same session.
+            AudioEffectsManager.attach(effectiveSessionId, prefs)
+        }
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                publishAudioFormat(player)
+                if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
+                    PlaybackStats.clear()
+                } else {
+                    publishAudioFormat(player)
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                publishAudioFormat(player)
+                if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                    PlaybackStats.clear()
+                } else {
+                    publishAudioFormat(player)
+                }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -116,4 +134,4 @@ class RadioPlaybackService : MediaSessionService() {
         PlaybackStats.clear()
         super.onDestroy()
     }
-}
+}

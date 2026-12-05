@@ -5,10 +5,12 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
+import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
 import java.util.Locale
 
 /**
@@ -246,6 +248,7 @@ object PlaybackStats {
     /** e.g. "AAC • 44.1 kHz • 128 kbps • stereo", or null while unknown. */
     var streamInfo by mutableStateOf<String?>(null)
 
+    @OptIn(UnstableApi::class)
     fun update(format: Format?) {
         if (format == null) {
             streamInfo = null
@@ -283,4 +286,4 @@ object PlaybackStats {
             else -> codecs.take(8).uppercase(Locale.US)
         }
     }
-}
+}

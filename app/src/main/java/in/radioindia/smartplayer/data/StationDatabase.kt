@@ -103,4 +103,4 @@ abstract class StationDatabase : RoomDatabase() {
                 ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
-}
+}
