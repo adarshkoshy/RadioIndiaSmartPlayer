@@ -1214,13 +1214,13 @@ class MainActivity : ComponentActivity() {
         onlineRadioPageUrl = url
         onlineRadioStationTitle = title
         activeFavoritePageUrl = nativeFavorites.firstOrNull { it.url == url }?.url
-        activeTab = "OnlineRadio"
+        activeTab = "Listen"
         playingTitle = if (showNowPlaying) title else ""
         playingArtworkUrl = ""
         isPlaying = false
         isBuffering = false
         streamFailed = false
-        playbackMessage = "OnlineRadioFM player opened in the app. Start playback on the station page."
+        playbackMessage = "OnlineRadioFM station loaded in the background. Website playback controls the audio."
         catalogStatus = ""
     }
 
@@ -1677,6 +1677,7 @@ private fun RadioIndiaApp(
             }
         }
     ) { padding ->
+        Box(Modifier.fillMaxSize()) {
         when (tab) {
             "Discover" -> DiscoverScreen(
                 modifier = Modifier.padding(padding),
@@ -1740,14 +1741,6 @@ private fun RadioIndiaApp(
                 onEditNative = { editTarget = it }
             )
             "FM Radio" -> FmRadioScreen(modifier = Modifier.padding(padding))
-            "OnlineRadio" -> OnlineRadioPlayerScreen(
-                modifier = Modifier.padding(padding),
-                stationTitle = onlineRadioStationTitle,
-                pageUrl = onlineRadioPageUrl,
-                onWebViewCreated = onOnlineRadioViewCreated,
-                onTitleChanged = onOnlineRadioTitleChanged,
-                onPlaybackStateChanged = onOnlineRadioPlaybackStateChanged
-            )
             else -> ListenScreen(
                 modifier = Modifier.padding(padding),
                 currentPage = currentPage,
@@ -1767,6 +1760,16 @@ private fun RadioIndiaApp(
                 onTitle = onTitleChanged,
                 onPageChanged = onPageChanged
             )
+        }
+        // Keep the OnlineRadioFM site alive in an attached, invisible WebView.
+        OnlineRadioPlayerScreen(
+            modifier = Modifier.size(1.dp),
+            stationTitle = onlineRadioStationTitle,
+            pageUrl = onlineRadioPageUrl,
+            onWebViewCreated = onOnlineRadioViewCreated,
+            onTitleChanged = onOnlineRadioTitleChanged,
+            onPlaybackStateChanged = onOnlineRadioPlaybackStateChanged
+        )
         }
     }
     if (showSettings) {
