@@ -1282,6 +1282,103 @@ private fun ListenScreen(
     }
 
 }
+
+/**
+ * Native discovery shell. The selected partner directory is represented by a
+ * clean native region browser; web pages can be opened only through an explicit
+ * action, and the WebView itself is not rendered as the app's main interface.
+ */
+@Composable
+private fun NativeDirectoryPanel(
+    source: WebSource,
+    currentPage: String,
+    onOpenPage: (String) -> Unit,
+    onAddStream: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val quickRegions = listOf(
+        "All India" to "/",
+        "Kerala" to "/radio/kerala",
+        "Tamil Nadu" to "/radio/tamil-nadu",
+        "Karnataka" to "/radio/karnataka",
+        "Maharashtra" to "/radio/maharashtra",
+        "Punjab" to "/radio/punjab",
+        "Delhi" to "/radio/national-capital-territory-of-delhi",
+        "West Bengal" to "/radio/west-bengal"
+    )
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Directory", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Directory options")
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("Open ${source.label} home page") }, onClick = {
+                        menuExpanded = false
+                        onOpenPage(source.home)
+                    })
+                    DropdownMenuItem(text = { Text("Add authorized stream") }, onClick = {
+                        menuExpanded = false
+                        onAddStream()
+                    })
+                }
+            }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(24.dp),
+            placeholder = { Text("Search stations or regions") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                    Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                }
+            }
+        )
+        Spacer(Modifier.height(14.dp))
+        Text("Browse by region", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Choose a region to open its directory page", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        val shown = quickRegions.filter { it.first.contains(query, ignoreCase = true) }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+            items(shown) { (name, path) ->
+                Card(
+                    onClick = { onOpenPage(source.home.trimEnd('/') + path) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.size(42.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Public, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f))
+                        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (shown.isEmpty()) {
+                item {
+                    Text("No matching regions. Browse Discover for your saved native stations.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RegionsScreen(
     modifier: Modifier,
