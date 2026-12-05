@@ -62,7 +62,7 @@ object WebCatalog {
         "for(var i=0;i<links.length;i++){var a=links[i],u=abs(a.getAttribute('href')||'');if(!u||u===location.href.split('#')[0])continue;" +
         "var p;try{p=new URL(u)}catch(e){continue}if(p.origin!==location.origin)continue;" +
         "var path=p.pathname.toLowerCase().replace(/\\/$/,'');var parts=path.split('/').filter(Boolean);" +
-        "var stationPath=/\\.html?$/.test(path)||/^\\/radio\\/[^/]+\\/[^/]+/.test(path)||" +
+        "var stationPath=/\\.html?$/.test(path)||/^\\/radio\\/[^/]+\\/[^/]+/.test(path)||/^\\/stations\\/[^/]+/.test(path)||" +
         "(parts.length===1&&/^(radio-|[a-z0-9]+-){1,}[a-z0-9]+$/.test(parts[0])&&parts[0].length>7);" +
         "if(!stationPath)continue;" +
         "var img=a.querySelector('img'),name=txt(a)||a.getAttribute('aria-label')||a.getAttribute('title')||'';" +
@@ -80,23 +80,14 @@ object WebCatalog {
     /** Read encrypted directory payloads and common HTML5/embedded audio players. */
     private const val STATION_SCRIPT =
         "(function(){" +
-        "function payload(){var el=document.getElementById('radio-streams-json'),ts=document.getElementById('last-update');return {json:el?(el.textContent||''):'',timestamp:ts?(ts.getAttribute('data-timestamp')||ts.textContent||'').trim():''};}" +
+        "function payload(){var el=document.getElementById('radio-streams-json'),ts=document.getElementById('last-update');return {json:el?(el.textContent||''):'',timestamp:ts?(ts.getAttribute('data-timestamp')||ts.textContent||'').trim()};}" +
         "var direct=[],embeds=[],seen={};" +
         "function add(v,list){if(!v)return;try{var u=new URL(v,location.href).href.split('#')[0];if(!/^https?:/i.test(u)||u===location.href.split('#')[0]||seen[u])return;seen[u]=1;list.push(u)}catch(e){}}" +
-        "function scanDom(){" +
-        "document.querySelectorAll('audio,video').forEach(function(e){add(e.currentSrc||e.src||e.getAttribute('data-src'),direct);});" +
+        "function isMedia(u){try{var p=new URL(u,location.href),path=p.pathname.toLowerCase(),q=p.search.toLowerCase();return /\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav|mpd)(\?|$)/i.test(path+q)||/\/(stream|audio|listen|live|broadcast|hls|playlist|manifest)(\/|\.|$)/i.test(path)||/(icecast|shoutcast)/i.test(p.host+path)||/[?&](mount|stream|channel|radio)=/i.test(q);}catch(e){return false;}}" +
+        "function scanDom(){document.querySelectorAll('audio,video').forEach(function(e){add(e.currentSrc||e.src||e.getAttribute('data-src'),direct);});" +
         "document.querySelectorAll('audio source,video source,source').forEach(function(e){add(e.src||e.getAttribute('src')||e.getAttribute('data-src'),direct);});" +
-        "document.querySelectorAll('[data-url],[data-stream],[data-src],[data-audio],[data-hls]').forEach(function(e){['data-url','data-stream','data-src','data-audio','data-hls'].forEach(function(k){var v=e.getAttribute(k)||'';if(v)add(v,isMedia(v)?direct:embeds);});});" +
-        "document.querySelectorAll('iframe[src]').forEach(function(e){var u=e.src||e.getAttribute('src')||'';if(isMedia(u))add(u,direct);else add(u,embeds);});" +
-        "document.querySelectorAll('a[href]').forEach(function(e){var u=e.href||'';if(isMedia(u))add(u,direct);});" +
-        "document.querySelectorAll('script:not([src])').forEach(function(e){var x=e.textContent||'',m,re=/(https?:\\/\\/[^\\s<>]+)/ig;while((m=re.exec(x))!==null){var u=m[1].replace(/[)'\\x22,;]+$/,'');if(isMedia(u))add(u,direct);}});" +
-        "}" +
-        "function isMedia(u){try{var p=new URL(u,location.href),path=p.pathname.toLowerCase(),q=p.search.toLowerCase();return /\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav|mpd)(\\?|$)/i.test(path+q)||/\\/(stream|audio|listen|live|broadcast|hls|playlist|manifest)(\\/|\\.|$)/i.test(path)||/(icecast|shoutcast)/i.test(p.host+path)||/[?&](mount|stream|channel|radio)=/i.test(q);}catch(e){return false;}}" +
-        "function scanResources(){var entries=[];try{entries=performance.getEntriesByType('resource')||[]}catch(e){}entries.forEach(function(e){var u=e.name||'';if(isMedia(u))add(u,direct);});}" +
-        "function startPlayer(){document.querySelectorAll('audio,video').forEach(function(e){e.muted=true;e.volume=0;try{e.play().catch(function(){});}catch(x){}});" +
-        "var controls=document.querySelectorAll('button,[role=button],a,[class*=play],[id*=play]');for(var i=0;i<controls.length;i++){var e=controls[i],s=((e.innerText||e.getAttribute('aria-label')||'')+' '+(e.className||'')+' '+(e.id||'')).toLowerCase();if(/play|listen live|listen now|start radio|live radio/.test(s)&&!/(playlist|display|replay|download)/.test(s)){try{e.click();break;}catch(x){}}}}" +
-        "var observer=null;try{observer=new PerformanceObserver(function(list){list.getEntries().forEach(function(e){var u=e.name||'';if(isMedia(u))add(u,direct);});});observer.observe({entryTypes:['resource']});}catch(e){}" +
-        "scanDom();scanResources();startPlayer();var attempts=0;var timer=setInterval(function(){attempts++;scanDom();scanResources();if(attempts===2||attempts===4||attempts===7)startPlayer();var p=payload();if((p.json&&p.json.trim().length>2&&p.timestamp)||attempts>=12){clearInterval(timer);if(observer)observer.disconnect();AndroidCatalog.onStationPage(p.json,p.timestamp,location.href,JSON.stringify({direct:direct,embeds:embeds}));}},2000);" +
+        "document.querySelectorAll('iframe[src]').forEach(function(e){var u=e.src||e.getAttribute('src')||'';if(isMedia(u))add(u,direct);else add(u,embeds);});}" +
+        "scanDom();var attempts=0;var timer=setInterval(function(){attempts++;scanDom();var p=payload();if((p.json&&p.json.trim().length>2&&p.timestamp)||attempts>=12){clearInterval(timer);AndroidCatalog.onStationPage(p.json,p.timestamp,location.href,JSON.stringify({direct:direct,embeds:embeds}));}},2000);" +
         "})()"
 
     private val MAIN = Handler(Looper.getMainLooper())
@@ -192,6 +183,7 @@ object WebCatalog {
     /** Built-in fallback host allow-list; Activity supplies the enabled registry at runtime. */
     fun sourceHost(sourceId: String): List<String> = when (sourceId) {
         "radiosindia" -> listOf("radiosindia.com", "www.radiosindia.com")
+        "onlineradiofm" -> listOf("onlineradiofm.in", "www.onlineradiofm.in")
         else -> listOf("www.radioindia.in", "radioindia.in")
     }
 
@@ -201,6 +193,7 @@ object WebCatalog {
         val segments = path.split('/').filter { it.isNotBlank() }
         // Region indexes such as /radio/kerala are listing pages, not station pages.
         return (segments.size >= 3 && segments.firstOrNull() == "radio") ||
+            (segments.size >= 2 && segments.firstOrNull() == "stations") ||
             Regex("/[^/]+-[0-9]{4,}$").containsMatchIn(path)
     }
 
@@ -320,6 +313,16 @@ object WebCatalog {
     fun resolveEmbeddedPage(view: WebView, station: WebStation, pageUrl: String) {
         bridges[view]?.setEmbeddedUrl(station, pageUrl)
         MAIN.post { view.loadUrl(pageUrl) }
+    }
+
+    /** Stop any page-owned media when the native player is closed. */
+    fun stopMedia(view: WebView) {
+        MAIN.post {
+            view.evaluateJavascript(
+                "(function(){document.querySelectorAll('audio,video').forEach(function(e){try{e.pause();e.removeAttribute('src');e.querySelectorAll('source').forEach(function(s){s.removeAttribute('src')});e.load();}catch(x){}})})()",
+                null
+            )
+        }
     }
 
     /** Drops the bridge registration when the Activity destroys the WebView. */
