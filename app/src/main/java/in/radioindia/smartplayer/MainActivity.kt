@@ -90,6 +90,9 @@ private fun isAllowedWebUrl(url: String, sources: List<WebSource> = allowedWebSo
 private fun prettyUrl(url: String): String =
     url.removePrefix("https://").removePrefix("http://")
 
+private fun isOnlineRadioFmUrl(url: String): Boolean =
+    Uri.parse(url).host.orEmpty().endsWith("onlineradiofm.in", ignoreCase = true)
+
 data class SavedStation(val title: String, val url: String)
 
 private val regionLanguages = mapOf(
@@ -869,7 +872,7 @@ class MainActivity : ComponentActivity() {
             val station = favoritePreloadQueue.removeFirst()
             if (station.url in preloadedFavoriteStreams || !station.genre.startsWith("directory-page:")) continue
             val sourceId = station.genre.removePrefix("directory-page:")
-            if (sourceId == "onlineradiofm") continue
+            if (isOnlineRadioFmUrl(station.url)) continue
             val source = enabledSources.firstOrNull { it.id == sourceId && it.enabled } ?: continue
             val hosts = enabledSources.filter { it.enabled }.flatMap { it.hosts }.distinct()
             val view = favoritePreloadViews[sourceId] ?: WebCatalog.create(
@@ -964,7 +967,7 @@ class MainActivity : ComponentActivity() {
     /** Loads a directory page into the hidden WebView for extraction. */
     private fun loadCatalog(url: String) {
         if (!isAllowedWebUrl(url)) return
-        if (Uri.parse(url).host.orEmpty().endsWith("onlineradiofm.in", true)) {
+        if (isOnlineRadioFmUrl(url)) {
             webCatalogUrl = url
             webStations = emptyList()
             webCatalogLoading = false
@@ -1077,7 +1080,7 @@ class MainActivity : ComponentActivity() {
     /** Load a region concurrently in each enabled source hidden WebView. */
     private fun openRegionAcrossSources(path: String) {
         val allEnabled = enabledSources.filter { it.enabled }
-        val enabled = allEnabled.filterNot { it.id == "onlineradiofm" }
+        val enabled = allEnabled.filterNot { isOnlineRadioFmUrl(it.home) }
         if (enabled.isEmpty()) {
             val onlineRadio = allEnabled.firstOrNull { it.id == "onlineradiofm" }
             if (onlineRadio != null) {
@@ -1171,7 +1174,7 @@ class MainActivity : ComponentActivity() {
         activeFavoritePageUrl = station.url
         if (station.genre.startsWith("directory-page:") || station.genre.startsWith("directory:")) {
             val sourceId = station.genre.removePrefix("directory-page:").removePrefix("directory:")
-            if (sourceId == "onlineradiofm") { openDirectoryStation(station.url, station.title); return }
+            if (isOnlineRadioFmUrl(station.url)) { openDirectoryStation(station.url, station.title); return }
             val cached = preloadedFavoriteStreams[station.url].orEmpty()
             if (cached.isNotEmpty()) {
                 resolvedStreamCandidates = cached
@@ -1257,7 +1260,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playWebStation(station: WebStation) {
-        if (station.sourceId == "onlineradiofm") { openDirectoryStation(station.pageUrl, station.title); return }
+        if (isOnlineRadioFmUrl(station.pageUrl)) { openDirectoryStation(station.pageUrl, station.title); return }
         activeFavoritePageUrl = station.pageUrl.takeIf { nativeFavorites.any { saved -> saved.url == it } }
         val cached = preloadedFavoriteStreams[station.pageUrl].orEmpty()
         if (cached.isNotEmpty()) {
