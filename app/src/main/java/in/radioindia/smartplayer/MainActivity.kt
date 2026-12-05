@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.media3.common.MediaItem
@@ -161,6 +162,8 @@ class MainActivity : ComponentActivity() {
     private var isBuffering by mutableStateOf(false)
     private var streamFailed by mutableStateOf(false)
     private var lastMediaItem: MediaItem? = null
+    private var resolvedStreamCandidates: List<String> = emptyList()
+    private var resolvedStreamCandidateIndex: Int = 0
     private var resumeStation by mutableStateOf<NativeStreamStation?>(null)
     private var playbackMessage by mutableStateOf("Add a broadcaster-authorized stream URL for native background playback.")
     private var enabledSources by mutableStateOf(WEB_SOURCES)
@@ -388,6 +391,9 @@ class MainActivity : ComponentActivity() {
                         playingTitle = metadata.title?.toString().orEmpty()
                     }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        val failedUri = mediaController?.currentMediaItem?.localConfiguration?.uri
+                        Log.e("RadioPlayback", "Playback failed: code=${error.errorCode} name=${error.errorCodeName} uri=$failedUri cause=${error.cause}", error)
+                        if (tryNextResolvedStreamCandidate()) return
                         val detail = error.cause?.localizedMessage?.take(100)
                         streamFailed = true
                         isBuffering = false
@@ -652,6 +658,11 @@ class MainActivity : ComponentActivity() {
             .apply { if (artwork != null) setArtworkUri(artwork) }
             .build()
         val item = MediaItem.Builder().setUri(parsed).setMediaMetadata(metadata).build()
+        if (!genre.startsWith("directory-stream:")) {
+            resolvedStreamCandidates = emptyList()
+            resolvedStreamCandidateIndex = 0
+        }
+        Log.i("RadioPlayback", "Starting stream title=$title uri=$parsed")
         controller.setMediaItem(item)
         controller.prepare()
         controller.play()
@@ -768,6 +779,32 @@ class MainActivity : ComponentActivity() {
         mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
     }
 
+    /** Try the next URL exposed by the directory when a candidate is dead or blocked. */
+    private fun tryNextResolvedStreamCandidate(): Boolean {
+        val controller = mediaController ?: return false
+        val nextIndex = resolvedStreamCandidateIndex + 1
+        if (nextIndex >= resolvedStreamCandidates.size) return false
+        val nextUrl = resolvedStreamCandidates[nextIndex]
+        val uri = Uri.parse(nextUrl)
+        if ((uri.scheme != "https" && uri.scheme != "http") || uri.host.isNullOrBlank()) {
+            resolvedStreamCandidateIndex = nextIndex
+            return tryNextResolvedStreamCandidate()
+        }
+        resolvedStreamCandidateIndex = nextIndex
+        val metadata = lastMediaItem?.mediaMetadata
+            ?: MediaMetadata.Builder().setTitle(playingTitle).build()
+        val item = MediaItem.Builder().setUri(uri).setMediaMetadata(metadata).build()
+        Log.w("RadioPlayback", "Trying candidate ${nextIndex + 1}/${resolvedStreamCandidates.size}: $uri")
+        controller.setMediaItem(item)
+        controller.prepare()
+        controller.play()
+        lastMediaItem = item
+        streamFailed = false
+        isBuffering = true
+        playbackMessage = "Trying alternate stream ${nextIndex + 1}…"
+        return true
+    }
+
     /** v2.7: one-tap reconnect for the most recent stream after a failure. */
     private fun retryLastStream() {
         val item = lastMediaItem
@@ -861,16 +898,24 @@ class MainActivity : ComponentActivity() {
                 val station = event.station
                 resolvingStation = null
                 catalogStatus = ""
-                playAuthorizedStream(
-                    title = station.title,
-                    url = event.streamUrl,
-                    saveFavorite = false,
-                    artworkUrl = station.artworkUrl,
-                    region = "",
-                    language = "",
-                    genre = "directory-stream:${station.sourceId}",
-                    allowHttpStream = true
-                )
+                resolvedStreamCandidates = event.streamUrls.distinct()
+                resolvedStreamCandidateIndex = 0
+                Log.i("RadioPlayback", "Station ${station.title}: ${resolvedStreamCandidates.size} candidate stream URL(s)")
+                val firstCandidate = resolvedStreamCandidates.firstOrNull()
+                if (firstCandidate != null) {
+                    playAuthorizedStream(
+                        title = station.title,
+                        url = firstCandidate,
+                        saveFavorite = false,
+                        artworkUrl = station.artworkUrl,
+                        region = "",
+                        language = "",
+                        genre = "directory-stream:${station.sourceId}",
+                        allowHttpStream = true
+                    )
+                } else {
+                    catalogStatus = "No usable stream candidates were found."
+                }
                 // After resolving one station, restore the listing view.
                 loadCatalog(webCatalogUrl)
             }
