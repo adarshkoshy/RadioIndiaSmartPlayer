@@ -100,7 +100,7 @@ class UiSmokeTest {
                 NowPlayingBar(
                     state = NowPlayingUiState(
                         mode = PlaybackMode.ONLINE_RADIO_FM,
-                        stationTitle = "Radio Mirchi 98.3 FM",
+                        stationTitle = "Radio Mango",
                         isPlaying = true,
                         onlineRadioMuted = mutedState
                     ),
@@ -115,7 +115,7 @@ class UiSmokeTest {
             }
         }
 
-        composeRule.onNodeWithText("Radio Mirchi 98.3 FM").assertIsDisplayed()
+        composeRule.onNodeWithText("Radio Mango").assertIsDisplayed()
         composeRule.onNodeWithText("OnlineRadioFM • Live").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Mute OnlineRadioFM").assertIsDisplayed().performClick()
 
@@ -124,19 +124,19 @@ class UiSmokeTest {
     }
 
     @Test
-    fun websiteCatalogScreen_rendersOnlineRadioFmStations_andFiltersBySourceAndQuery() {
+    fun websiteCatalogScreen_rendersNativeDirectoryStations_andFiltersBySourceAndQuery() {
         val sampleStations = listOf(
             WebStation(
-                title = "Radio Mirchi 98.3 FM",
-                pageUrl = "https://onlineradiofm.in/stations/mirchi",
+                title = "Radio Mango",
+                pageUrl = "https://www.radioindia.in/radio/kerala/radio-mango",
                 artworkUrl = "",
-                sourceId = "onlineradiofm"
+                sourceId = "radioindia"
             ),
             WebStation(
-                title = "Red FM 93.5",
-                pageUrl = "https://onlineradiofm.in/stations/red-fm",
+                title = "AIR Kerala",
+                pageUrl = "https://www.radioindia.in/radio/kerala/air-kerala",
                 artworkUrl = "",
-                sourceId = "onlineradiofm"
+                sourceId = "radioindia"
             ),
             WebStation(
                 title = "AIR Kochi",
@@ -169,18 +169,18 @@ class UiSmokeTest {
             }
         }
 
-        composeRule.onNodeWithText("Radio Mirchi 98.3 FM").assertIsDisplayed()
+        composeRule.onNodeWithText("Radio Mango").assertIsDisplayed()
         composeRule.onNodeWithText("AIR Kochi").assertIsDisplayed()
-        composeRule.onNodeWithText("OnlineRadioFM.in (2)").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("RadioIndia.in (2)").assertIsDisplayed().performClick()
 
-        assertEquals("onlineradiofm", selectedFilter)
-        composeRule.onNodeWithText("Radio Mirchi 98.3 FM").assertIsDisplayed()
-        composeRule.onNodeWithText("Red FM 93.5").assertIsDisplayed()
+        assertEquals("radioindia", selectedFilter)
+        composeRule.onNodeWithText("Radio Mango").assertIsDisplayed()
+        composeRule.onNodeWithText("AIR Kerala").assertIsDisplayed()
         composeRule.onNodeWithText("AIR Kochi").assertDoesNotExist()
 
-        composeRule.onNodeWithText("Filter stations").performTextInput("Mirchi")
-        composeRule.onNodeWithText("Radio Mirchi 98.3 FM").assertIsDisplayed()
-        composeRule.onNodeWithText("Red FM 93.5").assertDoesNotExist()
+        composeRule.onNodeWithText("Filter stations").performTextInput("Mango")
+        composeRule.onNodeWithText("Radio Mango").assertIsDisplayed()
+        composeRule.onNodeWithText("AIR Kerala").assertDoesNotExist()
     }
 
     @Test
@@ -209,7 +209,7 @@ class UiSmokeTest {
         composeRule.onNode(hasScrollToNodeAction() and hasAnyAncestor(hasScrollToNodeAction()))
             .performScrollToNode(hasText("OnlineRadioFM.in"))
         composeRule.onNodeWithText("OnlineRadioFM.in").assertIsDisplayed().performClick()
-        assertTrue(openedSource?.id == "onlineradiofm")
+        assertTrue(openedSource?.id == "radioindia")
     }
 
     @Test
