@@ -765,7 +765,9 @@ class MainActivity : ComponentActivity() {
         if (!isAllowedWebUrl(url)) return
         currentPage = url
         activeTab = "Listen"
+        currentTitle = Uri.parse(url).host ?: activeSource.label
         webView?.loadUrl(url)
+        webView?.visibility = android.view.View.INVISIBLE
     }
 
     private fun toggleCurrentFavorite() {
