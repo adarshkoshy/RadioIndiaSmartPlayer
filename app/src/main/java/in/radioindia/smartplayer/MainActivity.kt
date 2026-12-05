@@ -1201,6 +1201,61 @@ private fun RadioIndiaApp(
             )
         }
     }
+    if (showSettings) {
+        var customLabel by remember { mutableStateOf("") }
+        var customUrl by remember { mutableStateOf("") }
+        var customError by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Directory sources") },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Enabled sources are included in directory browsing. At least one source must remain enabled.",
+                        style = MaterialTheme.typography.bodySmall)
+                    sources.forEach { source ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = source.enabled,
+                                onCheckedChange = { enabled ->
+                                    onSaveSources(sources.map { if (it.id == source.id) it.copy(enabled = enabled) else it })
+                                }
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(source.label, fontWeight = FontWeight.SemiBold)
+                                Text(source.home, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text("Add HTTPS directory", style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(value = customLabel, onValueChange = { customLabel = it },
+                        label = { Text("Source name") }, singleLine = true)
+                    OutlinedTextField(value = customUrl, onValueChange = { customUrl = it },
+                        label = { Text("HTTPS website URL") }, singleLine = true)
+                    if (customError.isNotBlank()) {
+                        Text(customError, color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = {
+                        val next = SourceRegistry.addHttpsSource(sources, customLabel, customUrl)
+                        if (next == null) customError = "Enter a unique HTTPS host."
+                        else {
+                            onSaveSources(next)
+                            customLabel = ""
+                            customUrl = ""
+                            customError = ""
+                        }
+                    }) { Text("Add source") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done") } }
+        )
+    }
+
     if (showSleepDialog) {
         AlertDialog(
             onDismissRequest = { showSleepDialog = false },
