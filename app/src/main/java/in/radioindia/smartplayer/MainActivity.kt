@@ -627,11 +627,13 @@ class MainActivity : ComponentActivity() {
         artworkUrl: String = "",
         region: String = "",
         language: String = "",
-        genre: String = ""
+        genre: String = "",
+        allowHttpStream: Boolean = false
     ) {
         val parsed = Uri.parse(url.trim())
-        if (parsed.scheme != "https" || parsed.host.isNullOrBlank()) {
-            playbackMessage = "Invalid stream address. Use a complete HTTPS audio URL."
+        val allowedScheme = parsed.scheme == "https" || (allowHttpStream && parsed.scheme == "http")
+        if (!allowedScheme || parsed.host.isNullOrBlank()) {
+            playbackMessage = "Invalid stream address. The directory did not provide a supported audio URL."
             return
         }
         val controller = mediaController
@@ -843,6 +845,16 @@ class MainActivity : ComponentActivity() {
                 currentTitle = event.pageTitle.ifBlank { activeSource.label }
                 currentPage = event.url
             }
+            is CatalogEvent.EmbeddedPage -> {
+                val view = regionCatalogViews[event.station.sourceId] ?: catalogWebView
+                if (view == null) {
+                    resolvingStation = null
+                    catalogStatus = "Could not open the station embedded player."
+                } else {
+                    catalogStatus = "Inspecting embedded player for " + event.station.title + "…"
+                    WebCatalog.resolveEmbeddedPage(view, event.station, event.pageUrl)
+                }
+            }
             is CatalogEvent.StreamReady -> {
                 val station = event.station
                 resolvingStation = null
@@ -854,7 +866,8 @@ class MainActivity : ComponentActivity() {
                     artworkUrl = station.artworkUrl,
                     region = "",
                     language = "",
-                    genre = ""
+                    genre = "",
+                    allowHttpStream = true
                 )
                 // After resolving one station, restore the listing view.
                 loadCatalog(webCatalogUrl)
@@ -890,10 +903,26 @@ class MainActivity : ComponentActivity() {
                 { event -> onRegionCatalogEvent(source.id, event) },
                 enabled.flatMap { it.hosts }.distinct()
             ).also { regionCatalogViews[source.id] = it }
-            WebCatalog.loadListing(view, source.home.trimEnd('/') + path)
+            WebCatalog.loadListing(view, sourceRegionUrl(source, path))
         }
     }
 
+    private fun sourceRegionUrl(source: WebSource, path: String): String {
+        if (source.id != "radiosindia" || path == "/") return source.home.trimEnd('/') + path
+        val page = when (path) {
+            "/radio/kerala" -> "malayalamradio.html"
+            "/radio/tamil-nadu" -> "tamilradio.html"
+            "/radio/karnataka" -> "kannadaradio.html"
+            "/radio/andhra-pradesh", "/radio/telangana" -> "teluguradio.html"
+            "/radio/punjab" -> "punjabiradio.html"
+            "/radio/gujarat" -> "gujaratiradio.html"
+            "/radio/maharashtra" -> "marathiradio.html"
+            "/radio/west-bengal" -> "banglaradio.html"
+            "/radio/delhi", "/radio/national-capital-territory-of-delhi", "/radio/rajasthan", "/radio/uttar-pradesh" -> "hindiradio.html"
+            else -> "index.html"
+        }
+        return source.home.trimEnd('/') + "/" + page
+    }
     private fun onRegionCatalogEvent(sourceId: String, event: CatalogEvent) {
         when (event) {
             is CatalogEvent.Listing -> {
@@ -949,11 +978,18 @@ class MainActivity : ComponentActivity() {
             loadNativeStations()
         }
     }
+    private fun sourceWebView(sourceId: String): WebView? {
+        regionCatalogViews[sourceId]?.let { return it }
+        if (sourceId == activeSourceId) return catalogWebView
+        val source = enabledSources.firstOrNull { it.id == sourceId && it.enabled } ?: return null
+        val hosts = enabledSources.filter { it.enabled }.flatMap { it.hosts }.distinct()
+        return WebCatalog.create(this, source.id, ::onCatalogEvent, hosts).also { regionCatalogViews[sourceId] = it }
+    }
+
     private fun playWebStation(station: WebStation) {
-        val view = regionCatalogViews[station.sourceId] ?: catalogWebView
+        val view = sourceWebView(station.sourceId)
         if (view == null) {
-            createHiddenCatalogWebView(webCatalogUrl.ifBlank { activeSource.home })
-            catalogStatus = "Hidden browser restarting; tap the station again."
+            catalogStatus = "Enable this station source in Settings to resolve it."
             return
         }
         resolvingStation = station
