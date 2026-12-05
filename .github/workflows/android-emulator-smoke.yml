@@ -51,29 +51,68 @@ jobs:
             PACKAGE="in.radioindia.smartplayer"
 
             test -s "$APK"
-            adb install -r "$APK"
-            adb logcat -c
+
+            # Recover adb if the emulator disconnects between boot and script startup.
+            adb start-server
+            echo "Waiting for Android emulator to appear"
+            DEVICE=""
+            for attempt in $(seq 1 60); do
+              DEVICE="$(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1; exit }')"
+              if [ -n "$DEVICE" ]; then
+                break
+              fi
+              if [ "$attempt" = "10" ] || [ "$attempt" = "30" ]; then
+                adb kill-server || true
+                adb start-server
+              fi
+              sleep 5
+            done
+
+            if [ -z "$DEVICE" ]; then
+              echo "No booted emulator detected"
+              adb devices -l || true
+              pgrep -af 'emulator|qemu' || true
+              exit 1
+            fi
+
+            echo "Using emulator device: $DEVICE"
+            adb -s "$DEVICE" wait-for-device
+            BOOT_COMPLETED=""
+            for attempt in $(seq 1 60); do
+              BOOT_COMPLETED="$(adb -s "$DEVICE" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+              [ "$BOOT_COMPLETED" = "1" ] && break
+              sleep 5
+            done
+            if [ "$BOOT_COMPLETED" != "1" ]; then
+              echo "Emulator did not finish booting"
+              adb devices -l || true
+              adb -s "$DEVICE" logcat -d -t 300 || true
+              exit 1
+            fi
+
+            adb -s "$DEVICE" install -r "$APK"
+            adb -s "$DEVICE" logcat -c
 
             echo "Launching app"
-            adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+            adb -s "$DEVICE" shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
             sleep 25
 
             echo "Checking app process after cold launch"
-            adb shell pidof "$PACKAGE"
+            adb -s "$DEVICE" shell pidof "$PACKAGE"
 
             echo "Sending app to background and restoring it"
-            adb shell input keyevent KEYCODE_HOME
+            adb -s "$DEVICE" shell input keyevent KEYCODE_HOME
             sleep 3
-            adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
+            adb -s "$DEVICE" shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1
             sleep 10
-            adb shell pidof "$PACKAGE"
+            adb -s "$DEVICE" shell pidof "$PACKAGE"
 
             echo "Capturing UI screenshot and diagnostic state"
             mkdir -p emulator-results
-            adb exec-out screencap -p > emulator-results/home-screen.png
-            adb shell dumpsys activity activities > emulator-results/activity.txt
-            adb shell dumpsys media_session > emulator-results/media-session.txt
-            adb logcat -d -v threadtime > emulator-results/logcat.txt
+            adb -s "$DEVICE" exec-out screencap -p > emulator-results/home-screen.png
+            adb -s "$DEVICE" shell dumpsys activity activities > emulator-results/activity.txt
+            adb -s "$DEVICE" shell dumpsys media_session > emulator-results/media-session.txt
+            adb -s "$DEVICE" logcat -d -v threadtime > emulator-results/logcat.txt
 
             if grep -E "FATAL EXCEPTION|Fatal signal [0-9]+" emulator-results/logcat.txt; then
               echo "A fatal application/runtime crash was detected"
