@@ -1,0 +1,143 @@
+package `in`.radioindia.smartplayer
+
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Antenna
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/**
+ * Android has no universal public API for controlling FM tuner hardware.
+ * These feature flags are hints only; they do not prove that a vendor driver,
+ * antenna path, or audio route is available to third-party applications.
+ */
+internal data class FmRadioCapability(
+    val advertisedFeatures: List<String>
+) {
+    val hardwareHintPresent: Boolean
+        get() = advertisedFeatures.isNotEmpty()
+}
+
+internal object FmRadioCapabilityDetector {
+    private val candidateFeatures = listOf(
+        "android.hardware.radio.fm",
+        "android.hardware.fm"
+    )
+
+    fun detect(context: Context): FmRadioCapability {
+        val packageManager = context.packageManager
+        return FmRadioCapability(
+            advertisedFeatures = candidateFeatures.filter { feature ->
+                packageManager.hasSystemFeature(feature)
+            }
+        )
+    }
+}
+
+@Composable
+internal fun FmRadioScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val capability = remember(context) { FmRadioCapabilityDetector.detect(context) }
+
+    Column(
+        modifier = modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("FM Radio", style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold)
+            Text("Device hardware capability", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Filled.Radio, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        if (capability.hardwareHintPresent) "FM hardware feature advertised"
+                        else "No standard FM feature advertised",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(
+                    if (capability.hardwareHintPresent) {
+                        "Android reports: " + capability.advertisedFeatures.joinToString()
+                    } else {
+                        "This device does not advertise a recognized Android FM feature. Some manufacturers omit this flag, so this result alone cannot rule out an FM tuner."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Antenna, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("FM tuner driver not connected",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text(
+                                "FM tuning, scanning, RDS, recording and antenna/audio routing require a compatible device-specific vendor interface. Android does not expose one universal public FM control API.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Info, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary)
+                    Text("How device support works", fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    "The app keeps internet radio independent. A compatible FM backend can be added for supported Qualcomm, MediaTek or other vendor implementations without changing the internet-radio player. Devices without an accessible tuner continue to use internet radio.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
