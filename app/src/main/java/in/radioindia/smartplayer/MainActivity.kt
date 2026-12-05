@@ -159,6 +159,10 @@ class MainActivity : ComponentActivity() {
     private var resolvingStation by mutableStateOf<WebStation?>(null)
     private var catalogStatus by mutableStateOf("")
     private var catalogViewOpen by mutableStateOf(false)
+    private var onlineRadioActive by mutableStateOf(false)
+    private var onlineRadioPageUrl by mutableStateOf("")
+    private var onlineRadioStationTitle by mutableStateOf("")
+    private var onlineRadioWebView: WebView? = null
     private var mediaController: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var playingTitle by mutableStateOf("")
@@ -259,6 +263,10 @@ class MainActivity : ComponentActivity() {
                     onSaveWebFavorite = { saveWebFavorite(it) },
                     catalogViewOpen = catalogViewOpen,
                     onCloseCatalog = { catalogViewOpen = false },
+                    onlineRadioActive = onlineRadioActive,
+                    onlineRadioPageUrl = onlineRadioPageUrl,
+                    onlineRadioStationTitle = onlineRadioStationTitle,
+                    onOnlineRadioViewCreated = { onlineRadioWebView = it },
                     favorites = favorites,
                     playingTitle = playingTitle,
                     playingArtworkUrl = playingArtworkUrl,
@@ -357,7 +365,7 @@ class MainActivity : ComponentActivity() {
                     onBassBoost = { setBassBoost(it) },
                     onStereoWidth = { setStereoWidth(it) },
                     onLoudnessBoost = { setLoudnessBoost(it) },
-                    onTogglePlayback = { togglePlayback() },
+                    onTogglePlayback = { if (onlineRadioActive) toggleOnlineRadioPlayback() else togglePlayback() },
                     onStopPlayback = { closeNowPlaying() },
                     onPreviousFavorite = { moveFavoriteStation(-1) },
                     onNextFavorite = { moveFavoriteStation(1) },
@@ -812,6 +820,11 @@ class MainActivity : ComponentActivity() {
             clearMediaItems()
         }
         catalogWebView?.let(WebCatalog::stopMedia)
+        onlineRadioWebView?.let(WebCatalog::stopMedia)
+        onlineRadioActive = false
+        onlineRadioPageUrl = ""
+        onlineRadioStationTitle = ""
+        onlineRadioWebView = null
         regionCatalogViews.values.forEach(WebCatalog::stopMedia)
         favoritePreloadViews.values.forEach(WebCatalog::stopMedia)
         lastMediaItem = null
@@ -1133,7 +1146,7 @@ class MainActivity : ComponentActivity() {
         activeFavoritePageUrl = station.url
         if (station.genre.startsWith("directory-page:") || station.genre.startsWith("directory:")) {
             val sourceId = station.genre.removePrefix("directory-page:").removePrefix("directory:")
-            if (sourceId == "onlineradiofm") { openDirectoryStation(station.url); return }
+            if (sourceId == "onlineradiofm") { openDirectoryStation(station.url, station.title); return }
             val cached = preloadedFavoriteStreams[station.url].orEmpty()
             if (cached.isNotEmpty()) {
                 resolvedStreamCandidates = cached
@@ -1151,14 +1164,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openDirectoryStation(url: String) {
+    /** Opens OnlineRadioFM's own player inside the app; no stream scraping or external browser handoff. */
+    private fun openDirectoryStation(url: String, title: String) {
         if (!isAllowedWebUrl(url)) {
             catalogStatus = "This station page is outside the enabled directory sources."
             return
         }
-        catalogStatus = "OnlineRadioFM opens its station player on the original website."
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            .onFailure { catalogStatus = "No browser is available to open this station page." }
+        onlineRadioActive = true
+        onlineRadioPageUrl = url
+        onlineRadioStationTitle = title
+        activeTab = "OnlineRadio"
+        playingTitle = title
+        playingArtworkUrl = ""
+        isPlaying = false
+        isBuffering = false
+        streamFailed = false
+        playbackMessage = "OnlineRadioFM player opened in the app. Start playback on the station page."
+        catalogStatus = ""
+    }
+
+    /** Best-effort control for same-page HTML media; embedded cross-origin players retain their own controls. */
+    private fun toggleOnlineRadioPlayback() {
+        val view = onlineRadioWebView
+        if (view == null) {
+            playbackMessage = "The OnlineRadioFM page is still loading."
+            return
+        }
+        view.evaluateJavascript(
+            "(function(){var a=document.querySelector('audio,video');if(!a)return 'unavailable';if(a.paused){a.play();return 'play';}a.pause();return 'pause';})()"
+        ) { result ->
+            when (result?.trim('"')) {
+                "play" -> { isPlaying = true; playbackMessage = "OnlineRadioFM web player playing." }
+                "pause" -> { isPlaying = false; playbackMessage = "OnlineRadioFM web player paused." }
+                else -> playbackMessage = "Use the station page's own play controls; its player is embedded or cross-origin."
+            }
+        }
     }
 
     private fun saveWebFavorite(station: WebStation) {
@@ -1405,7 +1445,11 @@ private fun RadioIndiaApp(
     onPlayWebStation: (WebStation) -> Unit = {},
     onSaveWebFavorite: (WebStation) -> Unit = {},
     catalogViewOpen: Boolean = false,
-    onCloseCatalog: () -> Unit = {}
+    onCloseCatalog: () -> Unit = {},
+    onlineRadioActive: Boolean = false,
+    onlineRadioPageUrl: String = "",
+    onlineRadioStationTitle: String = "",
+    onOnlineRadioViewCreated: (WebView) -> Unit = {}
 ) {
     val context = LocalContext.current
     var search by remember { mutableStateOf("") }
@@ -1502,6 +1546,7 @@ private fun RadioIndiaApp(
                                         when {
                                             streamFailed -> "STREAM OFFLINE"
                                             isBuffering -> "CONNECTING"
+                                            onlineRadioActive -> "ONLINE RADIOFM • IN-APP PLAYER"
                                             sleepTimerActive -> "SLEEP TIMER SET"
                                             isPlaying -> if (info.isNullOrBlank()) "LIVE RADIO" else "LIVE RADIO • $info"
                                             else -> "PAUSED"
@@ -1570,7 +1615,8 @@ private fun RadioIndiaApp(
                     Triple("Discover", Icons.Filled.Explore, "Discover"),
                     Triple("Regions", Icons.Filled.Public, "Regions"),
                     Triple("Favourites", Icons.Filled.Favorite, "Favourites"),
-                    Triple("FM Radio", Icons.Filled.Radio, "FM Radio")
+                    Triple("FM Radio", Icons.Filled.Radio, "FM Radio"),
+                    Triple("Web Player", Icons.Filled.Language, "OnlineRadio")
                 ).forEach { (label, icon, route) ->
                     NavigationBarItem(
                         selected = tab == route,
@@ -1646,6 +1692,12 @@ private fun RadioIndiaApp(
                 onEditNative = { editTarget = it }
             )
             "FM Radio" -> FmRadioScreen(modifier = Modifier.padding(padding))
+            "OnlineRadio" -> OnlineRadioPlayerScreen(
+                modifier = Modifier.padding(padding),
+                stationTitle = onlineRadioStationTitle,
+                pageUrl = onlineRadioPageUrl,
+                onWebViewCreated = onOnlineRadioViewCreated
+            )
             else -> ListenScreen(
                 modifier = Modifier.padding(padding),
                 currentPage = currentPage,
