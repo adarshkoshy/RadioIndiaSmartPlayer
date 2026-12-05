@@ -1148,6 +1148,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playWebStation(station: WebStation) {
+        activeFavoritePageUrl = station.pageUrl.takeIf { nativeFavorites.any { saved -> saved.url == it } }
+        val cached = preloadedFavoriteStreams[station.pageUrl].orEmpty()
+        if (cached.isNotEmpty()) {
+            resolvedStreamCandidates = cached
+            resolvedStreamCandidateIndex = 0
+            playAuthorizedStream(station.title, cached.first(), false, station.artworkUrl,
+                genre = "directory-stream:" + station.sourceId, allowHttpStream = true)
+            return
+        }
         val view = sourceWebView(station.sourceId)
         if (view == null) {
             catalogStatus = "Enable this station source in Settings to resolve it."
