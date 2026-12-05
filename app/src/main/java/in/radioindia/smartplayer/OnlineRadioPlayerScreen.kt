@@ -5,6 +5,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
+import android.webkit.JavascriptInterface
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,7 +37,8 @@ fun OnlineRadioPlayerScreen(
     stationTitle: String,
     pageUrl: String,
     onWebViewCreated: (WebView) -> Unit,
-    onTitleChanged: (String) -> Unit
+    onTitleChanged: (String) -> Unit,
+    onPlaybackStateChanged: (String) -> Unit
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Surface(
@@ -65,12 +69,27 @@ fun OnlineRadioPlayerScreen(
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.mediaPlaybackRequiresUserGesture = true
+                    addJavascriptInterface(object {
+                        @JavascriptInterface
+                        fun onPlaybackState(state: String) {
+                            Handler(Looper.getMainLooper()).post {
+                                onPlaybackStateChanged(state)
+                            }
+                        }
+                    }, "RadioIndiaPlaybackBridge")
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView?, title: String?) {
                             if (!title.isNullOrBlank()) onTitleChanged(title)
                         }
                     }
                     webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            view?.evaluateJavascript(
+                                "(function(){function report(s){if(window.RadioIndiaPlaybackBridge){window.RadioIndiaPlaybackBridge.onPlaybackState(s);}}function attach(a){if(a.dataset.radioIndiaObserved==='1')return;a.dataset.radioIndiaObserved='1';a.addEventListener('play',function(){report('playing');});a.addEventListener('playing',function(){report('playing');});a.addEventListener('pause',function(){report('paused');});a.addEventListener('waiting',function(){report('buffering');});a.addEventListener('stalled',function(){report('buffering');});a.addEventListener('ended',function(){report('paused');});a.addEventListener('error',function(){report('error');});report(a.paused?'paused':(a.readyState<3?'buffering':'playing'));}document.querySelectorAll('audio,video').forEach(attach);new MutationObserver(function(rs){rs.forEach(function(r){r.addedNodes.forEach(function(n){if(n.nodeType!==1)return;if(n.matches&&n.matches('audio,video'))attach(n);if(n.querySelectorAll)n.querySelectorAll('audio,video').forEach(attach);});});}).observe(document.documentElement,{childList:true,subtree:true});})()",
+                                null
+                            )
+                        }
                         override fun shouldOverrideUrlLoading(
                             view: WebView?,
                             request: WebResourceRequest?
