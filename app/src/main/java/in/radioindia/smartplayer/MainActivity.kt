@@ -1231,7 +1231,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playWebStation(station: WebStation) {
-        if (station.sourceId == "onlineradiofm") { openDirectoryStation(station.pageUrl); return }
+        if (station.sourceId == "onlineradiofm") { openDirectoryStation(station.pageUrl, station.title); return }
         activeFavoritePageUrl = station.pageUrl.takeIf { nativeFavorites.any { saved -> saved.url == it } }
         val cached = preloadedFavoriteStreams[station.pageUrl].orEmpty()
         if (cached.isNotEmpty()) {
