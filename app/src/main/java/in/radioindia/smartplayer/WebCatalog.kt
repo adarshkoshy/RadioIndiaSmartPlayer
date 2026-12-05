@@ -46,61 +46,49 @@ data class WebStation(
 sealed interface CatalogEvent {
     data class Listing(val stations: List<WebStation>, val pageTitle: String, val url: String) : CatalogEvent
     data class StreamReady(val station: WebStation, val streamUrl: String) : CatalogEvent
+    data class EmbeddedPage(val station: WebStation, val pageUrl: String) : CatalogEvent
     data class Failed(val url: String, val reason: String) : CatalogEvent
 }
 
 object WebCatalog {
 
-    /** Script that reads station cards out of a rendered listing page. */
+    /** Plain anchors on RadiosIndia and card links on RadioIndia.in. */
     private const val LISTING_SCRIPT =
         "(function(){" +
-            "function txt(e){return (e&&e.textContent||'').replace(/\\s+/g,' ').trim()}" +
-            "var out=[],imgs=document.querySelectorAll('article, .radio-card, .station-card, li, div');" +
-            "var seen={};" +
-            // Primary pattern (mytuner sites): <a class="...card__link" href>
-            "var links=document.querySelectorAll('a[href]');" +
-            "for(var i=0;i<links.length;i++){" +
-            "  var a=links[i], href=a.getAttribute('href')||'';" +
-            "  var card=a.querySelector('.radio-card, article, [class*=\"card\"]');" +
-            "  if(!card) continue;" +
-            "  var img=card.querySelector('img');" +
-            "  var nameEl=card.querySelector('[class*=\"name\"], [class*=\"title\"], h2, h3');" +
-            "  var name=nameEl?txt(nameEl):(img?(img.getAttribute('alt')||'').replace(/ logo$/,''):'');" +
-            "  if(!name) continue;" +
-            "  if(!/^https?:\\/\\//.test(href)&&href.charAt(0)==='/') href=location.origin+href;" +
-            "  if(!/^https?:\\/\\//.test(href)) continue;" +
-            "  if(href.indexOf('#')>-1) href=href.split('#')[0];" +
-            "  if(seen[href]) continue; seen[href]=1;" +
-            "  out.push({t:name,u:href,i:img?img.getAttribute('src')||'':''});" +
-            "}" +
-            // Fallback pattern: generic station blocks with an image + heading.
-            "if(out.length===0){" +
-            "  var nodes=document.querySelectorAll('[class*=\"station\"], [class*=\"radio\"]');" +
-            "  for(var j=0;j<nodes.length;j++){" +
-            "    var n=nodes[j];" +
-            "    var a2=n.querySelector('a[href]'); if(!a2) continue;" +
-            "    var img2=n.querySelector('img');" +
-            "    var h=n.querySelector('h1,h2,h3,h4,[class*=\"name\"],[class*=\"title\"]');" +
-            "    var nm=h?txt(h):(img2?(img2.getAttribute('alt')||'').replace(/ logo$/,''):'');" +
-            "    if(!nm) continue;" +
-            "    var href2=a2.getAttribute('href')||'';" +
-            "    if(href2.charAt(0)==='/') href2=location.origin+href2;" +
-            "    if(!/^https?:\\/\\//.test(href2)) continue;" +
-            "    if(seen[href2]) continue; seen[href2]=1;" +
-            "    out.push({t:nm,u:href2,i:img2?img2.getAttribute('src')||'':''});" +
-            "  }" +
-            "}" +
-            "AndroidCatalog.onListing(location.href, document.title||'', JSON.stringify(out));" +
+        "function txt(e){return (e&&e.textContent||'').replace(/\\s+/g,' ').trim()}" +
+        "function abs(h){try{return new URL(h,location.href).href.split('#')[0]}catch(e){return ''}}" +
+        "var out=[],seen={},links=document.querySelectorAll('a[href]');" +
+        "var excluded=/^(home|hindi|tamil|malayalam|kannada|punjabi|english|bollywood|akashvani|more radios|more tamil|more air radios|show more|load more|image|about us|help|contact us)$/i;" +
+        "for(var i=0;i<links.length;i++){" +
+        " var a=links[i],u=abs(a.getAttribute('href')||''); if(!u||u===location.href.split('#')[0])continue;" +
+        " var parsed;try{parsed=new URL(u)}catch(e){continue}" +
+        " if(parsed.origin!==location.origin)continue;" +
+        " var path=parsed.pathname.toLowerCase();" +
+        " if(!(/\\.html?$/.test(path)||/^\\/radio\\/[^/]+\\/[^/]+/.test(path)))continue;" +
+        " var name=txt(a).replace(/\\s+/g,' ').trim(),img=a.querySelector('img');" +
+        " if(!name&&img)name=(img.getAttribute('alt')||img.getAttribute('title')||'').replace(/\\s*logo\\s*$/i,'').trim();" +
+        " if(!name){var parent=a;for(var k=0;k<4&&parent;k++,parent=parent.parentElement){var h=parent.querySelector('h2,h3,h4,[class*=name],[class*=title]');if(h){name=txt(h);break}}}" +
+        " if(!name||excluded.test(name)||/^more\\b/i.test(name)||/^image:?$/i.test(name))continue;" +
+        " if(seen[u])continue;seen[u]=1;" +
+        " var art=img?(img.getAttribute('data-src')||img.getAttribute('data-lazy-src')||img.getAttribute('src')||''):'';" +
+        " if(art)art=abs(art);out.push({t:name,u:u,i:art});" +
+        "}" +
+        "AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(out));" +
         "})()"
 
-    /** Script that pulls the encrypted stream list + key timestamp from a station page. */
+    /** Read encrypted directory payloads and common HTML5/embedded audio players. */
     private const val STATION_SCRIPT =
         "(function(){" +
-            "var el=document.getElementById('radio-streams-json');" +
-            "var ts=document.getElementById('last-update');" +
-            "var json=el?el.textContent||'':'';" +
-            "var t=ts?(ts.getAttribute('data-timestamp')||ts.textContent||'').trim():'';" +
-            "AndroidCatalog.onStationPage(json, t, location.href);" +
+        "var el=document.getElementById('radio-streams-json'),ts=document.getElementById('last-update');" +
+        "var json=el?el.textContent||'':'';" +
+        "var t=ts?(ts.getAttribute('data-timestamp')||ts.textContent||'').trim():'';" +
+        "var direct=[],embeds=[],seen={};" +
+        "function add(v,list){if(!v)return;try{var u=new URL(v,location.href).href.split('#')[0];if(!/^https?:/i.test(u)||u===location.href.split('#')[0]||seen[u])return;seen[u]=1;list.push(u)}catch(e){}}" +
+        "document.querySelectorAll('audio,video').forEach(function(e){add(e.currentSrc||e.src,direct);});" +
+        "document.querySelectorAll('audio source,video source,source').forEach(function(e){add(e.src||e.getAttribute('src'),direct);});" +
+        "document.querySelectorAll('iframe[src]').forEach(function(e){var u=e.src||e.getAttribute('src')||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);else add(u,embeds);});" +
+        "document.querySelectorAll('a[href]').forEach(function(e){var u=e.href||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);});" +
+        "AndroidCatalog.onStationPage(json,t,location.href,JSON.stringify({direct:direct,embeds:embeds}));" +
         "})()"
 
     private val MAIN = Handler(Looper.getMainLooper())
@@ -169,23 +157,24 @@ object WebCatalog {
         view.settings.domStorageEnabled = true
         view.settings.loadsImagesAutomatically = true
         view.settings.mediaPlaybackRequiresUserGesture = true
-        val bridge = CatalogBridge(sourceId, onEvent)
+        val bridge = CatalogBridge(sourceId, onEvent, allowedHosts.toMutableSet())
         bridges[view] = bridge
         view.addJavascriptInterface(bridge, "AndroidCatalog")
         view.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (url == null) return
                 // The listing script only makes sense on the source's own pages.
-                val isStationPage = hasStationMarker(url)
-                view?.evaluateJavascript(STATION_SCRIPT, null)
-                if (!isStationPage) view?.evaluateJavascript(LISTING_SCRIPT, null)
+                val bridge = view?.let { bridges[it] }
+                if (bridge?.hasPendingStation() == true) view.evaluateJavascript(STATION_SCRIPT, null)
+                else view?.evaluateJavascript(LISTING_SCRIPT, null)
             }
 
             override fun shouldOverrideUrlLoading(
                 view: WebView?, url: String?
             ): Boolean {
                 // Stay inside the site being browsed; block everything else.
-                return url?.let { !sameSite(it, allowedHosts) } ?: true
+                val hosts = view?.let { bridges[it]?.allowedHosts?.toList() } ?: allowedHosts
+                return url?.let { !sameSite(it, hosts) } ?: true
             }
         }
         return view
@@ -218,7 +207,8 @@ object WebCatalog {
     /** JS bridge: receives the raw harvest from the injected scripts. */
     private class CatalogBridge(
         private val sourceId: String,
-        private val onEvent: (CatalogEvent) -> Unit
+        private val onEvent: (CatalogEvent) -> Unit,
+        val allowedHosts: MutableSet<String>
     ) {
         @JavascriptInterface
         fun onListing(url: String, pageTitle: String, json: String) {
@@ -229,21 +219,29 @@ object WebCatalog {
         }
 
         @JavascriptInterface
-        fun onStationPage(streamsJson: String, timestamp: String, url: String) {
+        fun onStationPage(streamsJson: String, timestamp: String, url: String, extrasJson: String) {
             background.execute {
+                val extras = try { org.json.JSONObject(extrasJson) } catch (_: Exception) { org.json.JSONObject() }
+                val direct = extras.optJSONArray("direct") ?: JSONArray()
+                val embeds = extras.optJSONArray("embeds") ?: JSONArray()
                 val stream = decryptBestStream(streamsJson, timestamp)
+                    ?: (0 until direct.length()).asSequence().map { direct.optString(it) }
+                        .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
+                val embed = (0 until embeds.length()).asSequence().map { embeds.optString(it) }
+                    .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
                 MAIN.post {
                     val station = pendingStation
-                    // Report only when the page that finished is the one for
-                    // the actually-tapped station; background reads of listing
-                    // pages are ignored, so the grid never reloads in a loop.
                     if (station != null && sameUrl(url, pendingUrl.orEmpty())) {
-                        pendingStation = null
-                        pendingUrl = null
                         if (stream != null) {
+                            pendingStation = null
+                            pendingUrl = null
                             onEvent(CatalogEvent.StreamReady(station, stream))
+                        } else if (embed != null && visitedEmbeds.add(embed)) {
+                            onEvent(CatalogEvent.EmbeddedPage(station, embed))
                         } else {
-                            onEvent(CatalogEvent.Failed(url, "No playable stream found for this station."))
+                            pendingStation = null
+                            pendingUrl = null
+                            onEvent(CatalogEvent.Failed(url, "No direct stream was exposed by this station page or its embedded player."))
                         }
                     }
                 }
@@ -253,10 +251,21 @@ object WebCatalog {
         // The station the user tapped is remembered while its page loads.
         private var pendingStation: WebStation? = null
         private var pendingUrl: String? = null
+        private val visitedEmbeds = mutableSetOf<String>()
+
+        fun hasPendingStation(): Boolean = pendingStation != null
 
         fun setPending(station: WebStation) {
             pendingStation = station
             pendingUrl = station.pageUrl
+            visitedEmbeds.clear()
+        }
+
+        fun setEmbeddedUrl(station: WebStation, url: String) {
+            pendingStation = station
+            pendingUrl = url
+            val host = try { java.net.URI(url).host } catch (_: Exception) { null }
+            if (!host.isNullOrBlank()) allowedHosts.add(host)
         }
 
         private fun sameUrl(a: String, b: String): Boolean =
@@ -287,7 +296,7 @@ object WebCatalog {
                     val stream = decryptStream(
                         o.optString("cipher"), o.optString("iv"), timestamp
                     )
-                    if (stream != null && stream.startsWith("https://")) return stream
+                    if (stream != null && (stream.startsWith("https://") || stream.startsWith("http://"))) return stream
                 }
                 null
             } catch (_: Exception) { null }
@@ -297,6 +306,12 @@ object WebCatalog {
     /** Loads a listing page into the hidden WebView for extraction. */
     fun loadListing(view: WebView, url: String) {
         MAIN.post { view.loadUrl(url) }
+    }
+
+    /** Follow a station's embedded player and inspect its native media element. */
+    fun resolveEmbeddedPage(view: WebView, station: WebStation, pageUrl: String) {
+        bridges[view]?.setEmbeddedUrl(station, pageUrl)
+        MAIN.post { view.loadUrl(pageUrl) }
     }
 
     /** Drops the bridge registration when the Activity destroys the WebView. */
