@@ -1,4 +1,12 @@
-# Radio India Smart Player — Material You + Room + Media3 (v3.0)
+# Radio India Smart Player — Native Android Internet Radio
+
+## Current development notes
+- **OnlineRadioFM.in now opens inside the app.** Selecting one of its stations opens the original station page in an in-app WebView instead of launching an external browser. The page's own player remains responsible for audio playback.
+- **OnlineRadioFM playback is intentionally not scraped into Media3.** Its Terms of Service prohibit data mining and extraction methods. Consequently, the in-app website player does not provide the app's native Media3 lock-screen session, stream-quality display, equalizer or fully synchronized Now Playing controls. The app shows the station title and a Web Player entry while the page is open; use the page's own controls for playback.
+- **FM Radio remains capability-detection and handoff groundwork.** Hardware tuning requires a device-specific vendor backend, tuner service/JNI library and compatible audio routing. A generic Snapdragon label does not guarantee that those components are exposed to third-party apps.
+- **CI policy:** the Android emulator smoke workflow has been removed at the user's request. The APK build/pre-release workflow remains enabled on pushes to main and manual dispatch.
+- Development documentation: [Architecture](docs/ARCHITECTURE.md), [Build and release](docs/DEVELOPMENT.md), [Known limitations and roadmap](docs/KNOWN_LIMITATIONS.md).
+
 
 ## What's new in v3.0 — Runs like an app, not a browser
 - **The websites now run invisibly; the UI is fully native.** RadioIndia.in and RadiosIndia.com are loaded by a hidden, zero-size WebView that only reads their listing pages. The Listen tab renders the extracted stations in a **native Compose grid** (artwork, name, one-tap play) — the sites' own players, ads, banners and navigation never appear on screen.
