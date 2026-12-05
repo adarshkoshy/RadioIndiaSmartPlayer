@@ -1,5 +1,6 @@
 package `in`.radioindia.smartplayer
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -13,8 +14,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import `in`.radioindia.smartplayer.data.StationDatabase
 
 /**
  * Owns the audio engine and media session outside the Activity.
@@ -42,8 +44,8 @@ import androidx.media3.session.MediaSessionService
  *   strengths before playback so the sound matches what the user configured.
  */
 @OptIn(UnstableApi::class)
-class RadioPlaybackService : MediaSessionService() {
-    private var mediaSession: MediaSession? = null
+class RadioPlaybackService : MediaLibraryService() {
+    private var mediaSession: MediaLibraryService.MediaLibrarySession? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -104,7 +106,19 @@ class RadioPlaybackService : MediaSessionService() {
                 publishAudioFormat(player)
             }
         })
-        mediaSession = MediaSession.Builder(this, player).build()
+        // v3.0: a library session so Android Auto can browse the local catalogue and
+        // start a station without the phone UI; tapping the car's now-playing row opens
+        // the app on its normal screen.
+        val stationDao = StationDatabase.get(this).stationDao()
+        val openApp = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        mediaSession = MediaLibraryService.MediaLibrarySession.Builder(this, player, AutoBrowseCallback(stationDao))
+            .setSessionActivity(openApp)
+            .build()
     }
 
     /** v2.8: pushes the live stream's audio format to the UI readout. */
@@ -114,7 +128,7 @@ class RadioPlaybackService : MediaSessionService() {
         )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibraryService.MediaLibrarySession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player

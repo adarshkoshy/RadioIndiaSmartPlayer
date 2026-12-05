@@ -7,6 +7,7 @@
 - **OnlineRadioFM playback remains website-owned.** The app does not extract stream URLs from this source. Its hidden WebView can play audio when the page/browser permits it, and the app reflects media events exposed by the top-level page. Cross-origin embedded players may not expose state. Native Media3 lock-screen controls, equalizer and guaranteed foreground-service persistence are not provided for this website audio.
 - **FM Radio remains capability-detection and handoff groundwork.** Hardware tuning requires a device-specific vendor backend, tuner service/JNI library and compatible audio routing. A generic Snapdragon label does not guarantee that those components are exposed to third-party apps.
 - **CI policy:** the Android emulator smoke workflow has been removed at the user's request. The APK build/pre-release workflow remains enabled on pushes to main and manual dispatch.
+- **Android Auto (first pass):** the playback service is now a Media3 `MediaLibraryService`, so the car head unit can browse **Favourites**, **Recently played** and **All stations** from the local catalogue and start any of them without the phone UI. Android Auto is declared through `automotive_app_desc.xml`. This has not yet been run on a head unit or the Desktop Head Unit, and artwork depends on each station's HTTPS artwork URL.
 - Development documentation: [Architecture](docs/ARCHITECTURE.md), [Build and release](docs/DEVELOPMENT.md), [Known limitations and roadmap](docs/KNOWN_LIMITATIONS.md).
 
 
