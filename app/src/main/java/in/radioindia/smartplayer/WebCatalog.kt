@@ -165,7 +165,7 @@ object WebCatalog {
                 if (url == null) return
                 // The listing script only makes sense on the source's own pages.
                 val bridge = view?.let { bridges[it] }
-                if (bridge?.hasPendingStation() == true) view.evaluateJavascript(STATION_SCRIPT, null)
+                if (bridge?.hasPendingStation() == true) view?.evaluateJavascript(STATION_SCRIPT, null)
                 else view?.evaluateJavascript(LISTING_SCRIPT, null)
             }
 
