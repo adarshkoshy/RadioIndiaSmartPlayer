@@ -1180,6 +1180,8 @@ private fun ListenScreen(
     onPageChanged: (String) -> Unit
 ) {
     var showStreamDialog by remember { mutableStateOf(false) }
+    var directoryPage by remember { mutableStateOf(currentPage) }
+    var showPageDialog by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1201,7 +1203,6 @@ private fun ListenScreen(
                 }
             }
         }
-        // v2.6: switch between the embedded website sources (RadioIndia.in / RadiosIndia.com).
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             Text("Website source", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1212,13 +1213,10 @@ private fun ListenScreen(
                         selected = source.id == activeSourceId,
                         onClick = { onSourceChange(source.id) },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = sources.size)
-                    ) {
-                        Text(source.label)
-                    }
+                    ) { Text(source.label) }
                 }
             }
         }
-        // v2.7: one tap back into the most recently played native stream.
         resumeStation?.let { station ->
             Card(
                 onClick = { onPlayResume(station) },
@@ -1268,11 +1266,32 @@ private fun ListenScreen(
         NativeDirectoryPanel(
             source = sources.firstOrNull { it.id == activeSourceId } ?: sources.first(),
             currentPage = currentPage,
-            onOpenPage = { url -> onPageChanged(url) },
+            onOpenPage = { url ->
+                if (isAllowedWebUrl(url)) {
+                    directoryPage = url
+                    onPageChanged(url)
+                    showPageDialog = true
+                }
+            },
             onAddStream = { showStreamDialog = true }
         )
     }
 
+    if (showPageDialog) {
+        AlertDialog(
+            onDismissRequest = { showPageDialog = false },
+            title = { Text("Open directory page") },
+            text = { Text("The selected page is available in the website directory. The native player remains separate from this view.") },
+            confirmButton = {
+                TextButton(onClick = { showPageDialog = false }) { Text("Close") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showPageDialog = false
+                }) { Text("Done") }
+            }
+        )
+    }
 
     if (showStreamDialog) {
         AddStationDialog(
@@ -1288,6 +1307,7 @@ private fun ListenScreen(
  * clean native region browser; web pages can be opened only through an explicit
  * action, and the WebView itself is not rendered as the app's main interface.
  */
+}
 @Composable
 private fun NativeDirectoryPanel(
     source: WebSource,
