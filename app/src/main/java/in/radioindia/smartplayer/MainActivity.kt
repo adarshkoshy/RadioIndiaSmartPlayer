@@ -53,6 +53,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 private const val RADIO_HOME = "https://www.radioindia.in"
 
@@ -179,6 +180,10 @@ class MainActivity : ComponentActivity() {
     private val timerHandler = Handler(Looper.getMainLooper())
     private var sleepTimerRunnable: Runnable? = null
     private var activeTab by mutableStateOf("Listen")
+    // v2.8: equalizer state shared with the audio engine in the service.
+    private var eqEnabled by mutableStateOf(false)
+    private var eqPresetIndex by mutableIntStateOf(-1)
+    private var eqBandLevels by mutableStateOf<List<Int>>(emptyList())
     private lateinit var prefs: SharedPreferences
     private lateinit var stationDao: in.radioindia.smartplayer.data.StationDao
 
@@ -188,6 +193,8 @@ class MainActivity : ComponentActivity() {
         stationDao = StationDatabase.get(this).stationDao()
         favorites = readFavorites()
         resumeStation = readResumeStation()
+        eqEnabled = prefs.getBoolean("eq_enabled", false)
+        eqPresetIndex = prefs.getInt("eq_preset", -1)
         migrateLegacyNativeStations()
         loadNativeStations()
         activeSourceId = savedInstanceState?.getString("activeSource")
@@ -281,6 +288,13 @@ class MainActivity : ComponentActivity() {
                     sleepTimerActive = sleepTimerActive,
                     onStartSleepTimer = { startSleepTimer(it) },
                     onCancelSleepTimer = { cancelSleepTimer() },
+                    eqEnabled = eqEnabled,
+                    eqPresetIndex = eqPresetIndex,
+                    eqBandLevels = eqBandLevels,
+                    onOpenEqualizer = { openEqualizer() },
+                    onToggleEqualizer = { toggleEqualizer(it) },
+                    onSelectEqualizerPreset = { selectEqualizerPreset(it) },
+                    onEqualizerBandLevel = { band, level -> setEqualizerBand(band, level) },
                     onTogglePlayback = { togglePlayback() },
                     onStopPlayback = { mediaController?.stop() },
                     onPageChanged = { currentPage = it },
@@ -656,6 +670,33 @@ class MainActivity : ComponentActivity() {
         sleepTimerActive = false
     }
 
+    /** v2.8: loads stored band levels the first time the equalizer opens. */
+    private fun openEqualizer() {
+        if (EqualizerManager.attached && eqBandLevels.size != EqualizerManager.bandCount) {
+            eqBandLevels = if (eqPresetIndex >= 0) EqualizerManager.currentLevels()
+            else (0 until EqualizerManager.bandCount).map { prefs.getInt("eq_band_$it", 0) }
+        }
+    }
+
+    private fun toggleEqualizer(enabled: Boolean) {
+        eqEnabled = enabled
+        EqualizerManager.setEnabled(enabled)
+    }
+
+    private fun selectEqualizerPreset(index: Int) {
+        eqPresetIndex = index
+        eqBandLevels = EqualizerManager.setPreset(index).ifEmpty { eqBandLevels }
+    }
+
+    private fun setEqualizerBand(band: Int, level: Int) {
+        eqPresetIndex = -1
+        val levels = eqBandLevels.toMutableList()
+        while (levels.size <= band) levels.add(0)
+        levels[band] = level
+        eqBandLevels = levels
+        EqualizerManager.setBandLevel(band, level)
+    }
+
     private fun togglePlayback() {
         mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
     }
@@ -813,6 +854,13 @@ private fun RadioIndiaApp(
     sleepTimerActive: Boolean,
     onStartSleepTimer: (Int) -> Unit,
     onCancelSleepTimer: () -> Unit,
+    eqEnabled: Boolean,
+    eqPresetIndex: Int,
+    eqBandLevels: List<Int>,
+    onOpenEqualizer: () -> Unit,
+    onToggleEqualizer: (Boolean) -> Unit,
+    onSelectEqualizerPreset: (Int) -> Unit,
+    onEqualizerBandLevel: (Int, Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onStopPlayback: () -> Unit,
     onPageChanged: (String) -> Unit,
@@ -828,6 +876,7 @@ private fun RadioIndiaApp(
     var pageTitle by remember { mutableStateOf(currentTitle) }
     val isSaved = favorites.any { it.url == currentPage }
     var showSleepDialog by remember { mutableStateOf(false) }
+    var showEqualizer by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
     var deleteTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
     var bulkDeleteTarget by remember { mutableStateOf(false) }
@@ -868,12 +917,16 @@ private fun RadioIndiaApp(
                                 Text(playingTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                 // v2.7: live playback health in the mini-player.
+                                // v2.8: live stream quality (codec / sample rate / bitrate).
                                 Text(
                                     when {
                                         streamFailed -> "STREAM OFFLINE"
                                         isBuffering -> "BUFFERING…"
                                         sleepTimerActive -> "SLEEP TIMER SET"
-                                        else -> "LIVE RADIO"
+                                        else -> {
+                                            val info = PlaybackStats.streamInfo
+                                            if (info.isNullOrBlank()) "LIVE RADIO" else "LIVE RADIO • $info"
+                                        }
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -886,6 +939,9 @@ private fun RadioIndiaApp(
                                     else Icons.Filled.PlayArrow,
                                     if (streamFailed) "Reconnect stream" else "Play or pause"
                                 )
+                            }
+                            IconButton(onClick = { onOpenEqualizer(); showEqualizer = true }) {
+                                Icon(Icons.Filled.Tune, "Equalizer")
                             }
                             IconButton(onClick = { showSleepDialog = true }) {
                                 Icon(Icons.Filled.Bedtime, "Sleep timer")
@@ -998,6 +1054,19 @@ private fun RadioIndiaApp(
                 }) { Text("Cancel timer") }
             },
             dismissButton = { TextButton(onClick = { showSleepDialog = false }) { Text("Close") } }
+        )
+    }
+
+    // v2.8: equalizer dialog opened from the mini-player.
+    if (showEqualizer) {
+        EqualizerDialog(
+            enabled = eqEnabled,
+            presetIndex = eqPresetIndex,
+            bandLevels = eqBandLevels,
+            onToggle = onToggleEqualizer,
+            onSelectPreset = onSelectEqualizerPreset,
+            onBandLevel = onEqualizerBandLevel,
+            onDismiss = { showEqualizer = false }
         )
     }
 
@@ -1376,3 +1445,97 @@ private fun FavoritesScreen(
         }
     }
 }
+
+/**
+ * v2.8: equalizer controls for the native background player. Device presets
+ * plus per-band custom levels; everything persists in SharedPreferences and
+ * is re-applied by the playback service whenever it starts.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EqualizerDialog(
+    enabled: Boolean,
+    presetIndex: Int,
+    bandLevels: List<Int>,
+    onToggle: (Boolean) -> Unit,
+    onSelectPreset: (Int) -> Unit,
+    onBandLevel: (Int, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Equalizer") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Shape the sound", fontWeight = FontWeight.SemiBold)
+                        Text("Applies to the native background player.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = enabled, onCheckedChange = onToggle)
+                }
+                if (!EqualizerManager.attached) {
+                    Text(
+                        "The equalizer attaches to the audio session as soon as the background player starts. Your settings are saved and applied automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text("Preset", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = presetIndex == -1,
+                            onClick = { },
+                            label = { Text("Custom") }
+                        )
+                        EqualizerManager.presetNames.forEachIndexed { index, name ->
+                            FilterChip(
+                                selected = presetIndex == index,
+                                onClick = { onSelectPreset(index) },
+                                label = { Text(name) }
+                            )
+                        }
+                    }
+                    EqualizerManager.bandFrequencies.forEachIndexed { index, freq ->
+                        val level = bandLevels.getOrNull(index) ?: 0
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                formatBandFrequency(freq),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.width(64.dp)
+                            )
+                            Slider(
+                                value = level.toFloat(),
+                                onValueChange = { onBandLevel(index, it.toInt()) },
+                                valueRange = (EqualizerManager.levelRange.first.toFloat()..
+                                    EqualizerManager.levelRange.last.toFloat()),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                formatBandLevel(level),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.width(52.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+    )
+}
+
+/** Band center frequency in a readable form (the API returns milli-hertz). */
+private fun formatBandFrequency(milliHz: Int): String =
+    if (milliHz >= 1_000_000) String.format(Locale.US, "%.1f kHz", milliHz / 1_000_000f)
+    else "${milliHz / 1000} Hz"
+
+/** Band level in a readable form (the API returns milli-bels). */
+private fun formatBandLevel(milliBels: Int): String =
+    (if (milliBels > 0) "+" else "") + String.format(Locale.US, "%.1f dB", milliBels / 100f)
