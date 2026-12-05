@@ -8,7 +8,7 @@
 
 **Consequences:**
 - The page's play/pause controls are authoritative.
-- The app can show the selected station in its in-app player area, but cannot guarantee playback-state synchronization for cross-origin embedded players.
+- The app shows the selected station in the mini-player and expanded Now Playing view. It synchronizes play/pause/buffering/error states when the top-level page exposes HTML media events; cross-origin embedded players may not expose those events, so state can remain unknown or stale.
 - Media3 notification/lock-screen controls, stream quality, equalizer and native background-session behavior are not guaranteed for this WebView audio.
 - A broadcaster-authorized direct stream URL can still be added separately through the native Add Stream workflow.
 
@@ -40,4 +40,4 @@ A chipset family or Android feature flag alone does not prove that the device ex
 2. Add UI tests that do not depend on booting a full emulator if the CI environment supports them.
 3. Add physical-device diagnostics for Media3 and WebView playback without collecting personal data.
 4. Implement FM vendor adapters only for confirmed device/firmware targets.
-5. Improve WebView player state reporting where the website exposes same-origin media state.
+5. Keep WebView player state reporting best-effort and limited to page-exposed media events; do not attempt to bypass cross-origin isolation.
