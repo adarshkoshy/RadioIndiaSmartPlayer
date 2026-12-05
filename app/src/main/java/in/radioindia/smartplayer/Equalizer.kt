@@ -1,4 +1,4 @@
-package in.radioindia.smartplayer
+package `in`.radioindia.smartplayer
 
 import android.content.SharedPreferences
 import android.media.audiofx.BassBoost
@@ -67,7 +67,7 @@ object EqualizerManager {
                     eq.setBandLevel(
                         band.toShort(),
                         preferences.getInt("eq_band_$band", 0)
-                            .coerceIn(range[0], range[1]).toShort()
+                            .coerceIn(range[0].toInt(), range[1].toInt()).toShort()
                     )
                 }
             }

@@ -1,4 +1,4 @@
-package in.radioindia.smartplayer
+package `in`.radioindia.smartplayer
 
 import android.content.Context
 import android.content.Intent
@@ -52,8 +52,8 @@ class RadioPlaybackService : MediaSessionService() {
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
-            .setAudioSessionId(audioSessionId)
             .build()
+        player.setAudioSessionId(audioSessionId)
         val prefs = getSharedPreferences("radioindia_player", MODE_PRIVATE)
         EqualizerManager.attach(audioSessionId, prefs)
         // v2.9: bass boost / stereo widening / loudness on the same session.
