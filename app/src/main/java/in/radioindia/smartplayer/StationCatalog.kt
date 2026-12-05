@@ -1,4 +1,4 @@
-package in.radioindia.smartplayer
+package `in`.radioindia.smartplayer
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import in.radioindia.smartplayer.data.StationEntity
+import `in`.radioindia.smartplayer.data.StationEntity
 
 /**
  * A station in the native catalogue. Station data comes only from user-added

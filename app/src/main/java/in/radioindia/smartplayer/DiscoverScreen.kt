@@ -1,4 +1,4 @@
-package in.radioindia.smartplayer
+package `in`.radioindia.smartplayer
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
