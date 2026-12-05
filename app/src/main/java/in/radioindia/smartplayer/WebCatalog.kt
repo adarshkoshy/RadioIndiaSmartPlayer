@@ -239,6 +239,7 @@ object WebCatalog {
                 val embed = (0 until embeds.length()).asSequence().map { embeds.optString(it) }
                     .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
                 android.util.Log.i("WebCatalog", "Resolved ${streams.size} stream candidate(s) for $url; embeds=${embeds.length()}")
+                streams.forEachIndexed { index, candidate -> android.util.Log.d("WebCatalog", "Stream candidate[$index]=$candidate") }
                 MAIN.post {
                     val station = pendingStation
                     if (station != null && sameUrl(url, pendingUrl.orEmpty())) {
