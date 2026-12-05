@@ -194,16 +194,3 @@ fun RadioIndiaStudioTheme(
         content = content
     )
 }
-
-
-
-
-app/src/main/res/values/styles.xml
- 
-     
-         sans
-         #B45309
-         @android:color/transparent
-         @android:color/transparent
-         true
-    
