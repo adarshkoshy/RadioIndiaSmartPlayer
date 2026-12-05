@@ -140,9 +140,9 @@ class UiSmokeTest {
             ),
             WebStation(
                 title = "AIR Kochi",
-                pageUrl = "https://www.radioindia.in/radio/kerala/air-kochi",
+                pageUrl = "https://radiosindia.com/malayalamradio.html",
                 artworkUrl = "",
-                sourceId = "radioindia"
+                sourceId = "radiosindia"
             )
         )
         var query by mutableStateOf("")
