@@ -1,6 +1,6 @@
 # Radio India Smart Player — Native Android Internet Radio
 
-**Download:** each push to `main` publishes a pre-release carrying a debug APK — see [Releases](https://github.com/adarshkoshy/RadioIndiaSmartPlayer/releases). Only the ten most recent pre-releases are retained; older ones are deleted.
+**Download:** each push to `main` publishes a pre-release carrying a debug APK — see [Releases](https://github.com/adarshkoshy/RadioIndiaSmartPlayer/releases). Only the ten most recent pre-releases are kept; older builds are pruned periodically.
 
 ## Current development notes
 - **OnlineRadioFM.in runs in an invisible in-app WebView.** Selecting a station loads its original page in the background while the app keeps its native screens visible. The station is shown in the Now Playing bar. Its transport button mutes/unmutes accessible website audio rather than pausing the site player. Top-level links outside OnlineRadioFM are blocked instead of opening an external browser.
