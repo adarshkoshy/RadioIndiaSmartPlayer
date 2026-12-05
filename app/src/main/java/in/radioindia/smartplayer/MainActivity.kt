@@ -164,6 +164,10 @@ class MainActivity : ComponentActivity() {
     private var lastMediaItem: MediaItem? = null
     private var resolvedStreamCandidates: List<String> = emptyList()
     private var resolvedStreamCandidateIndex: Int = 0
+    private val preloadedFavoriteStreams = mutableMapOf<String, List<String>>()
+    private val favoritePreloadQueue = ArrayDeque<NativeStreamStation>()
+    private var favoritePreloadInFlightUrl: String? = null
+    private var activeFavoritePageUrl: String? = null
     private var resumeStation by mutableStateOf<NativeStreamStation?>(null)
     private var playbackMessage by mutableStateOf("Add a broadcaster-authorized stream URL for native background playback.")
     private var enabledSources by mutableStateOf(WEB_SOURCES)
@@ -346,7 +350,9 @@ class MainActivity : ComponentActivity() {
                     onStereoWidth = { setStereoWidth(it) },
                     onLoudnessBoost = { setLoudnessBoost(it) },
                     onTogglePlayback = { togglePlayback() },
-                    onStopPlayback = { mediaController?.stop() },
+                    onStopPlayback = { closeNowPlaying() },
+                    onPreviousFavorite = { moveFavoriteStation(-1) },
+                    onNextFavorite = { moveFavoriteStation(1) },
                     onPageChanged = { openPage(it) },
                     onTitleChanged = { currentTitle = it },
                     onTab = {
@@ -390,6 +396,9 @@ class MainActivity : ComponentActivity() {
                     override fun onMediaMetadataChanged(metadata: MediaMetadata) {
                         playingTitle = metadata.title?.toString().orEmpty()
                     }
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        playingTitle = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
+                    }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         val failedUri = mediaController?.currentMediaItem?.localConfiguration?.uri
                         Log.e("RadioPlayback", "Playback failed: code=${error.errorCode} name=${error.errorCodeName} uri=$failedUri cause=${error.cause}", error)
@@ -429,7 +438,14 @@ class MainActivity : ComponentActivity() {
             }
             nativeFavorites = saved.map { it.toStation() }
             recentStreams = recent.map { it.toStation() }
+            val favoriteUrls = saved.map { it.url }.toSet()
+            preloadedFavoriteStreams.keys.retainAll(favoriteUrls)
+            favoritePreloadQueue.clear()
+            favoritePreloadQueue.addAll(saved.map { it.toStation() }
+                .filter { it.genre.startsWith("directory-page:") && it.url !in preloadedFavoriteStreams &&
+                    it.url != favoritePreloadInFlightUrl })
             updateDiscover()
+            startNextFavoritePreload()
         }
     }
 
@@ -779,6 +795,49 @@ class MainActivity : ComponentActivity() {
         mediaController?.let { if (it.isPlaying) it.pause() else it.play() }
     }
 
+    private fun closeNowPlaying() {
+        mediaController?.run { pause(); clearMediaItems() }
+        lastMediaItem = null
+        resolvedStreamCandidates = emptyList()
+        resolvedStreamCandidateIndex = 0
+        activeFavoritePageUrl = null
+        playingTitle = ""
+        isPlaying = false
+        isBuffering = false
+        streamFailed = false
+        playbackMessage = "Playback stopped."
+    }
+
+    private fun moveFavoriteStation(direction: Int) {
+        val stations = nativeFavorites
+        if (stations.isEmpty()) {
+            playbackMessage = "Add stations to Favourites to use station navigation."
+            return
+        }
+        val current = stations.indexOfFirst { it.url == activeFavoritePageUrl }
+        val next = when {
+            current < 0 && direction > 0 -> 0
+            current < 0 -> stations.lastIndex
+            else -> (current + direction + stations.size) % stations.size
+        }
+        playFavoriteStation(stations[next])
+    }
+
+    /** Resolve saved directory pages in the background without starting audio. */
+    private fun startNextFavoritePreload() {
+        if (favoritePreloadInFlightUrl != null) return
+        while (favoritePreloadQueue.isNotEmpty()) {
+            val station = favoritePreloadQueue.removeFirst()
+            if (station.url in preloadedFavoriteStreams || !station.genre.startsWith("directory-page:")) continue
+            val sourceId = station.genre.removePrefix("directory-page:")
+            val view = sourceWebView(sourceId) ?: continue
+            favoritePreloadInFlightUrl = station.url
+            Log.i("RadioPlayback", "Preloading favourite station page: ${station.title}")
+            WebCatalog.resolveStation(view, WebStation(station.title, station.url, station.artworkUrl, sourceId))
+            return
+        }
+    }
+
     /** Try the next URL exposed by the directory when a candidate is dead or blocked. */
     private fun tryNextResolvedStreamCandidate(): Boolean {
         val controller = mediaController ?: return false
@@ -890,14 +949,26 @@ class MainActivity : ComponentActivity() {
                     resolvingStation = null
                     catalogStatus = "Could not open the station embedded player."
                 } else {
-                    catalogStatus = "Inspecting embedded player for " + event.station.title + "…"
+                    if (favoritePreloadInFlightUrl == event.station.pageUrl) {
+                        Log.i("RadioPlayback", "Following embedded player while preloading ${event.station.title}")
+                    } else {
+                        catalogStatus = "Inspecting embedded player for " + event.station.title + "…"
+                    }
                     WebCatalog.resolveEmbeddedPage(view, event.station, event.pageUrl)
                 }
             }
             is CatalogEvent.StreamReady -> {
                 val station = event.station
+                if (favoritePreloadInFlightUrl == station.pageUrl) {
+                    preloadedFavoriteStreams[station.pageUrl] = event.streamUrls.distinct()
+                    Log.i("RadioPlayback", "Preloaded ${event.streamUrls.size} candidate(s) for ${station.title}")
+                    favoritePreloadInFlightUrl = null
+                    startNextFavoritePreload()
+                    return
+                }
                 resolvingStation = null
                 catalogStatus = ""
+                activeFavoritePageUrl = station.pageUrl
                 resolvedStreamCandidates = event.streamUrls.distinct()
                 resolvedStreamCandidateIndex = 0
                 Log.i("RadioPlayback", "Station ${station.title}: ${resolvedStreamCandidates.size} candidate stream URL(s)")
@@ -920,6 +991,12 @@ class MainActivity : ComponentActivity() {
                 loadCatalog(webCatalogUrl)
             }
             is CatalogEvent.Failed -> {
+                if (favoritePreloadInFlightUrl == event.url) {
+                    Log.w("RadioPlayback", "Favourite preload failed for ${event.url}: ${event.reason}")
+                    favoritePreloadInFlightUrl = null
+                    startNextFavoritePreload()
+                    return
+                }
                 resolvingStation = null
                 webCatalogLoading = false
                 catalogStatus = event.reason
@@ -971,6 +1048,12 @@ class MainActivity : ComponentActivity() {
         return if (page.isBlank()) source.home else source.home.trimEnd('/') + "/" + page
     }
     private fun onRegionCatalogEvent(sourceId: String, event: CatalogEvent) {
+        if (event is CatalogEvent.Failed && event.url == favoritePreloadInFlightUrl) {
+            Log.w("RadioPlayback", "Favourite preload failed for ${event.url}: ${event.reason}")
+            favoritePreloadInFlightUrl = null
+            startNextFavoritePreload()
+            return
+        }
         when (event) {
             is CatalogEvent.Listing -> {
                 regionCollectedStations.removeAll { it.sourceId == sourceId }
@@ -1001,9 +1084,18 @@ class MainActivity : ComponentActivity() {
     }
     /** v3.0: user tapped a station card: resolve its stream silently. */
     private fun playFavoriteStation(station: NativeStreamStation) {
+        activeFavoritePageUrl = station.url
         if (station.genre.startsWith("directory-page:") || station.genre.startsWith("directory:")) {
             val sourceId = station.genre.removePrefix("directory-page:").removePrefix("directory:")
-            playWebStation(WebStation(station.title, station.url, station.artworkUrl, sourceId))
+            val cached = preloadedFavoriteStreams[station.url].orEmpty()
+            if (cached.isNotEmpty()) {
+                resolvedStreamCandidates = cached
+                resolvedStreamCandidateIndex = 0
+                playAuthorizedStream(station.title, cached.first(), false, station.artworkUrl,
+                    station.region, station.language, "directory-stream:" + sourceId, allowHttpStream = true)
+            } else {
+                playWebStation(WebStation(station.title, station.url, station.artworkUrl, sourceId))
+            }
         } else {
             playAuthorizedStream(
                 station.title, station.url, false, station.artworkUrl, station.region, station.language,
@@ -1015,16 +1107,22 @@ class MainActivity : ComponentActivity() {
     private fun saveWebFavorite(station: WebStation) {
         lifecycleScope.launch(Dispatchers.IO) {
             val existing = stationDao.findByUrl(station.pageUrl)
-            stationDao.upsert(StationEntity(
-                url = station.pageUrl,
-                title = station.title,
-                artworkUrl = station.artworkUrl,
-                isFavorite = true,
+            if (existing?.isFavorite == true) {
+                stationDao.upsert(existing.copy(isFavorite = false))
+                stationDao.deleteIfUnused(station.pageUrl)
+                preloadedFavoriteStreams.remove(station.pageUrl)
+            } else {
+                stationDao.upsert(StationEntity(
+                    url = station.pageUrl,
+                    title = station.title,
+                    artworkUrl = station.artworkUrl,
+                    isFavorite = true,
                 lastPlayedAt = existing?.lastPlayedAt ?: 0L,
                 region = existing?.region.orEmpty(),
                 language = existing?.language.orEmpty(),
-                genre = "directory-page:${station.sourceId}"
-            ))
+                    genre = "directory-page:" + station.sourceId
+                ))
+            }
             loadNativeStations()
         }
     }
@@ -1183,6 +1281,8 @@ private fun RadioIndiaApp(
     onLoudnessBoost: (Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onStopPlayback: () -> Unit,
+    onPreviousFavorite: () -> Unit,
+    onNextFavorite: () -> Unit,
     onPageChanged: (String) -> Unit,
     onTitleChanged: (String) -> Unit,
     onTab: (String) -> Unit,
@@ -1269,6 +1369,9 @@ private fun RadioIndiaApp(
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                             }
+                            IconButton(onClick = onPreviousFavorite) {
+                                Icon(Icons.Filled.SkipPrevious, "Previous favourite station")
+                            }
                             IconButton(onClick = if (streamFailed) onRetryStream else onTogglePlayback) {
                                 Icon(
                                     if (streamFailed) Icons.Filled.Refresh
@@ -1283,7 +1386,10 @@ private fun RadioIndiaApp(
                             IconButton(onClick = { showSleepDialog = true }) {
                                 Icon(Icons.Filled.Bedtime, "Sleep timer")
                             }
-                            IconButton(onClick = onStopPlayback) { Icon(Icons.Filled.Close, "Stop") }
+                            IconButton(onClick = onNextFavorite) {
+                                Icon(Icons.Filled.SkipNext, "Next favourite station")
+                            }
+                            IconButton(onClick = onStopPlayback) { Icon(Icons.Filled.Close, "Close player") }
                         }
                     }
                 }
@@ -1347,6 +1453,7 @@ private fun RadioIndiaApp(
                     onRefresh = { onOpenRegion(currentRegionPath) },
                     onPlay = onPlayWebStation,
                     onSaveFavorite = onSaveWebFavorite,
+                    favoriteUrls = nativeFavorites.filter { it.genre.startsWith("directory-page:") }.map { it.url }.toSet(),
                     onBack = onCloseCatalog
                 )
             } else RegionsScreen(
