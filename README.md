@@ -78,8 +78,8 @@ RadioIndia.in and RadiosIndia.com are embedded as directories and website playba
 - Boost levels default to 0 (off) after the update, so existing listeners hear no change until they move a slider. If a device's audio engine does not support one of the effects, its slider simply stays inactive without affecting the others.
 
 ## Build
-1. Open in Android Studio with Android SDK 35.
-2. Sync Gradle. Dependencies: Room 2.6.1, KSP 2.0.21-1.0.28, Coil Compose 2.7.0, Media3 1.11.1 and activity-compose 1.10.0 (SAF result APIs).
+1. Open in Android Studio with Android SDK 36 (Gradle 8.11.1+ required by AGP 8.9.2).
+2. Sync Gradle. Dependencies: AGP 8.9.2, Kotlin 2.2.0, KSP 2.2.0-2.0.2, Room 2.7.1, Coil Compose 2.7.0, Media3 1.11.1 and activity-compose 1.10.0 (SAF result APIs). Kotlin sources escape the `in` package segment with backticks (`package \`in\`.radioindia.smartplayer`) because `in` is a Kotlin keyword.
 3. Build via **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
 4. Test: play a stream and open the equalizer from the mini-player (Tune button); pick a preset and confirm the sound changes; adjust the Sound boost sliders (bass / width / gain) and confirm each one changes the sound while above zero and is silent at zero; verify all boost levels survive an app restart; check the status line shows codec/bitrate while playing; re-test v2.8 items — equalizer toggle, presets and custom bands; and the v2.7 items — screen-off playback, headphone unplug, airplane-mode reconnect, resume chip and call ducking.
 
