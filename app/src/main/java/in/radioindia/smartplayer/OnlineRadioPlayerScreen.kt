@@ -13,12 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * Keeps OnlineRadioFM loaded in an invisible in-app WebView.
+ * Hosts OnlineRadioFM's own site in an in-app WebView while the source is active.
  *
  * The page owns its playback; no stream URLs are extracted. Top-level
  * navigation is restricted to OnlineRadioFM so links cannot launch an
- * external browser. The attached WebView remains composed while native
- * app screens are displayed.
+ * external browser. The attached WebView remains alive while the app is active, and is visible
+ * during site-native station browsing.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
