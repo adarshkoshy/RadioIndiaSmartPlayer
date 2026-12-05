@@ -45,7 +45,7 @@ data class WebStation(
 /** Extraction result reported to the Activity. */
 sealed interface CatalogEvent {
     data class Listing(val stations: List<WebStation>, val pageTitle: String, val url: String) : CatalogEvent
-    data class StreamReady(val station: WebStation, val streamUrl: String) : CatalogEvent
+    data class StreamReady(val station: WebStation, val streamUrls: List<String>) : CatalogEvent
     data class EmbeddedPage(val station: WebStation, val pageUrl: String) : CatalogEvent
     data class Failed(val url: String, val reason: String) : CatalogEvent
 }
@@ -54,27 +54,27 @@ object WebCatalog {
 
     /** Plain anchors on RadiosIndia and card links on RadioIndia.in. */
     private const val LISTING_SCRIPT =
-        "(function(){" +
+        "(function(){var sent=false;" +
         "function txt(e){return (e&&e.textContent||'').replace(/\\s+/g,' ').trim()}" +
         "function abs(h){try{return new URL(h,location.href).href.split('#')[0]}catch(e){return ''}}" +
-        "var out=[],seen={},links=document.querySelectorAll('a[href]');" +
-        "var excluded=/^(home|hindi|tamil|malayalam|kannada|punjabi|english|bollywood|akashvani|more radios|more tamil|more air radios|show more|load more|image|about us|help|contact us)$/i;" +
-        "for(var i=0;i<links.length;i++){" +
-        " var a=links[i],u=abs(a.getAttribute('href')||''); if(!u||u===location.href.split('#')[0])continue;" +
-        " var parsed;try{parsed=new URL(u)}catch(e){continue}" +
-        " if(parsed.origin!==location.origin)continue;" +
-        " var path=parsed.pathname.toLowerCase();" +
-        " if(!(/\\.html?$/.test(path)||/^\\/radio\\/[^/]+\\/[^/]+/.test(path)))continue;" +
-        " var name=txt(a).replace(/\\s+/g,' ').trim(),img=a.querySelector('img');" +
-        " if(!name&&img)name=(img.getAttribute('alt')||img.getAttribute('title')||'').replace(/\\s*logo\\s*$/i,'').trim();" +
-        " if(!name){var parent=a;for(var k=0;k<4&&parent;k++,parent=parent.parentElement){var h=parent.querySelector('h2,h3,h4,[class*=name],[class*=title]');if(h){name=txt(h);break}}}" +
-        " if(!name||excluded.test(name)||/^more\\b/i.test(name)||/^image:?$/i.test(name))continue;" +
-        " if(seen[u])continue;seen[u]=1;" +
-        " var art=img?(img.getAttribute('data-src')||img.getAttribute('data-lazy-src')||img.getAttribute('src')||''):'';" +
-        " if(art)art=abs(art);out.push({t:name,u:u,i:art});" +
-        "}" +
-        "AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(out));" +
-        "})()"
+        "var excluded=/^(home|hindi|tamil|malayalam|kannada|punjabi|english|bollywood|akashvani|more radios|more tamil|more air radios|show more|load more|image|about us|help|contact us|all regions|kerala|karnataka|maharashtra|tamil nadu|andhra pradesh|west bengal|delhi)$/i;" +
+        "function collect(){var out=[],seen={};var links=document.querySelectorAll('a[href]');" +
+        "for(var i=0;i<links.length;i++){var a=links[i],u=abs(a.getAttribute('href')||'');if(!u||u===location.href.split('#')[0])continue;" +
+        "var p;try{p=new URL(u)}catch(e){continue}if(p.origin!==location.origin)continue;" +
+        "var path=p.pathname.toLowerCase().replace(/\\/$/,'');var parts=path.split('/').filter(Boolean);" +
+        "var stationPath=/\\.html?$/.test(path)||/^\\/radio\\/[^/]+\\/[^/]+/.test(path)||" +
+        "(parts.length===1&&/^(radio-|[a-z0-9]+-){1,}[a-z0-9]+$/.test(parts[0])&&parts[0].length>7);" +
+        "if(!stationPath)continue;" +
+        "var img=a.querySelector('img'),name=txt(a)||a.getAttribute('aria-label')||a.getAttribute('title')||'';" +
+        "if(!name&&img)name=(img.getAttribute('alt')||img.getAttribute('title')||'').replace(/\\s*logo\\s*$/i,'').trim();" +
+        "if(!name){var parent=a;for(var k=0;k<4&&parent;k++,parent=parent.parentElement){var h=parent.querySelector('h2,h3,h4,[class*=name],[class*=title]');if(h){name=txt(h)||h.getAttribute('title')||'';break}}}" +
+        "name=name.replace(/\\s+/g,' ').trim();if(!name||excluded.test(name)||/^more\\b/i.test(name)||/^image:?$/i.test(name))continue;" +
+        "if(seen[u])continue;seen[u]=1;var art=img?(img.getAttribute('data-src')||img.getAttribute('data-lazy-src')||img.getAttribute('data-original')||img.getAttribute('src')||''):'';" +
+        "if(art)art=abs(art);out.push({t:name,u:u,i:art});}return out;}" +
+        "function send(){if(sent)return;var out=collect();if(out.length){sent=true;AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(out));}}" +
+        "send();setTimeout(send,1200);setTimeout(send,3000);setTimeout(function(){if(!sent){sent=true;AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(collect()));}},5000);" +
+        "})()";
+
 
     /** Read encrypted directory payloads and common HTML5/embedded audio players. */
     private const val STATION_SCRIPT =
@@ -232,18 +232,19 @@ object WebCatalog {
                 val extras = try { org.json.JSONObject(extrasJson) } catch (_: Exception) { org.json.JSONObject() }
                 val direct = extras.optJSONArray("direct") ?: JSONArray()
                 val embeds = extras.optJSONArray("embeds") ?: JSONArray()
-                val stream = decryptBestStream(streamsJson, timestamp)
-                    ?: (0 until direct.length()).asSequence().map { direct.optString(it) }
-                        .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
+                val streams = (decryptStreams(streamsJson, timestamp) + (0 until direct.length()).map { direct.optString(it) })
+                    .filter { it.startsWith("https://") || it.startsWith("http://") }
+                    .distinct()
                 val embed = (0 until embeds.length()).asSequence().map { embeds.optString(it) }
                     .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
+                android.util.Log.i("WebCatalog", "Resolved ${streams.size} stream candidate(s) for $url; embeds=${embeds.length()}")
                 MAIN.post {
                     val station = pendingStation
                     if (station != null && sameUrl(url, pendingUrl.orEmpty())) {
-                        if (stream != null) {
+                        if (streams.isNotEmpty()) {
                             pendingStation = null
                             pendingUrl = null
-                            onEvent(CatalogEvent.StreamReady(station, stream))
+                            onEvent(CatalogEvent.StreamReady(station, streams))
                         } else if (embed != null && visitedEmbeds.add(embed)) {
                             onEvent(CatalogEvent.EmbeddedPage(station, embed))
                         } else {
@@ -293,21 +294,17 @@ object WebCatalog {
             } catch (_: Exception) { emptyList() }
         }
 
-        private fun decryptBestStream(streamsJson: String, timestamp: String): String? {
-            if (streamsJson.isBlank() || timestamp.isBlank()) return null
+        private fun decryptStreams(streamsJson: String, timestamp: String): List<String> {
+            if (streamsJson.isBlank() || timestamp.isBlank()) return emptyList()
             return try {
                 val array = JSONArray(streamsJson)
-                for (i in 0 until array.length()) {
-                    val o = array.optJSONObject(i) ?: continue
-                    val type = o.optString("type")
-                    if (type == "mms") continue
-                    val stream = decryptStream(
-                        o.optString("cipher"), o.optString("iv"), timestamp
-                    )
-                    if (stream != null && (stream.startsWith("https://") || stream.startsWith("http://"))) return stream
-                }
-                null
-            } catch (_: Exception) { null }
+                (0 until array.length()).mapNotNull { i ->
+                    val o = array.optJSONObject(i) ?: return@mapNotNull null
+                    if (o.optString("type").equals("mms", true)) return@mapNotNull null
+                    decryptStream(o.optString("cipher"), o.optString("iv"), timestamp)
+                        ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                }.distinct()
+            } catch (_: Exception) { emptyList() }
         }
     }
 
