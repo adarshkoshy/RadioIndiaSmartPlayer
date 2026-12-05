@@ -13,8 +13,8 @@ android {
         applicationId 'in.radioindia.smartplayer'
         minSdk 23
         targetSdk 35
-        versionCode 11
-        versionName '2.9'
+        versionCode 12
+        versionName '3.0'
     }
 
     buildFeatures { compose true }
@@ -40,6 +40,7 @@ dependencies {
     ksp 'androidx.room:room-compiler:2.7.1'
     implementation 'io.coil-kt:coil-compose:2.7.0'
     implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'
     implementation 'androidx.media3:media3-session:1.11.1'
     debugImplementation 'androidx.compose.ui:ui-tooling'
 }
