@@ -1,0 +1,43 @@
+# Known limitations and roadmap
+
+## OnlineRadioFM.in
+
+**Current behavior:** selecting an OnlineRadioFM station opens its original station page inside the app's Web Player tab. It no longer launches an external browser.
+
+**Why it is not a native Media3 stream:** the directory's [Terms of Service](https://onlineradiofm.in/terms-of-service) prohibit data mining/scraping and similar extraction methods. The app therefore does not harvest direct stream URLs from OnlineRadioFM pages. The website controls playback.
+
+**Consequences:**
+- The page's play/pause controls are authoritative.
+- The app can show the selected station in its in-app player area, but cannot guarantee playback-state synchronization for cross-origin embedded players.
+- Media3 notification/lock-screen controls, stream quality, equalizer and native background-session behavior are not guaranteed for this WebView audio.
+- A broadcaster-authorized direct stream URL can still be added separately through the native Add Stream workflow.
+
+## FM hardware radio
+
+Current implementation is a capability-detection/UI foundation and system FM app handoff. It is not an integrated FM tuner.
+
+Required work for a true native tuner:
+1. Identify supported device families and firmware interfaces.
+2. Implement a vendor adapter (for example, the matching Qualcomm/MediaTek JNI or system service) behind a stable app-level tuner interface.
+3. Add tuner lifecycle, frequency validation, seek/scan and station presets.
+4. Add RDS decoding only when exposed by the vendor stack.
+5. Integrate antenna/headset requirements and audio routing.
+6. Add recording only where the tuner/audio stack exposes a supported capture path.
+7. Validate on physical devices and ROMs; an emulator cannot validate RF reception.
+
+A chipset family or Android feature flag alone does not prove that the device exposes a working FM receiver. Privileged system-app APIs, platform signing and vendor libraries may be required.
+
+## General validation
+
+- Live radio streams may be offline, geo-restricted, changed or removed by their broadcasters.
+- Website DOM changes can break catalogue extraction for sources that permit the app's current integration.
+- A green APK build is not a substitute for physical-device audio testing.
+- The emulator smoke workflow is intentionally disabled/removed at the user's request.
+
+## Next engineering priorities
+
+1. Add automated unit tests for stream URL validation, station import/export and source routing.
+2. Add UI tests that do not depend on booting a full emulator if the CI environment supports them.
+3. Add physical-device diagnostics for Media3 and WebView playback without collecting personal data.
+4. Implement FM vendor adapters only for confirmed device/firmware targets.
+5. Improve WebView player state reporting where the website exposes same-origin media state.
