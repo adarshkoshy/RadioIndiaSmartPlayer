@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -62,6 +63,7 @@ fun WebsiteCatalogScreen(
     onQuery: (String) -> Unit,
     onRefresh: () -> Unit,
     onPlay: (WebStation) -> Unit,
+    onSaveFavorite: (WebStation) -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
     val visible = stations.filter {
@@ -140,7 +142,8 @@ fun WebsiteCatalogScreen(
                     StationGridCard(
                         station = station,
                         resolving = resolvingStation?.pageUrl == station.pageUrl,
-                        onPlay = { onPlay(station) }
+                        onPlay = { onPlay(station) },
+                        onSaveFavorite = { onSaveFavorite(station) }
                     )
                 }
             }
@@ -153,7 +156,8 @@ fun WebsiteCatalogScreen(
 private fun StationGridCard(
     station: WebStation,
     resolving: Boolean,
-    onPlay: () -> Unit
+    onPlay: () -> Unit,
+    onSaveFavorite: () -> Unit
 ) {
     Card(
         onClick = onPlay,
@@ -195,6 +199,9 @@ private fun StationGridCard(
                 }
             }
             Spacer(Modifier.height(8.dp))
+            Text(when (station.sourceId) { "radioindia" -> "RadioIndia.in"; "radiosindia" -> "RadiosIndia.com"; else -> station.sourceId },
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     station.title,
@@ -204,6 +211,10 @@ private fun StationGridCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = onSaveFavorite) {
+                    Icon(Icons.Filled.Star, contentDescription = "Save ${station.title} to favourites",
+                        tint = MaterialTheme.colorScheme.tertiary)
+                }
                 Icon(
                     Icons.Filled.PlayArrow, null,
                     tint = MaterialTheme.colorScheme.primary,
