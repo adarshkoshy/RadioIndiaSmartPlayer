@@ -1,5 +1,7 @@
 # Radio India Smart Player — Native Android Internet Radio
 
+**Download:** each push to `main` publishes a pre-release carrying a debug APK — see [Releases](https://github.com/adarshkoshy/RadioIndiaSmartPlayer/releases). Only the ten most recent pre-releases are retained; older ones are deleted.
+
 ## Current development notes
 - **OnlineRadioFM.in runs in an invisible in-app WebView.** Selecting a station loads its original page in the background while the app keeps its native screens visible. The station is shown in the Now Playing bar. Its transport button mutes/unmutes accessible website audio rather than pausing the site player. Top-level links outside OnlineRadioFM are blocked instead of opening an external browser.
 - **OnlineRadioFM playback remains website-owned.** The app does not extract stream URLs from this source. Its hidden WebView can play audio when the page/browser permits it, and the app reflects media events exposed by the top-level page. Cross-origin embedded players may not expose state. Native Media3 lock-screen controls, equalizer and guaranteed foreground-service persistence are not provided for this website audio.
@@ -97,8 +99,11 @@ RadioIndia.in, RadiosIndia.com and OnlineRadioFM.in remain the directory authori
 3. Build via **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
 4. Test: play a stream and open the equalizer from the mini-player (Tune button); pick a preset and confirm the sound changes; adjust the Sound boost sliders (bass / width / gain) and confirm each one changes the sound while above zero and is silent at zero; verify all boost levels survive an app restart; check the status line shows codec/bitrate while playing; re-test v2.8 items — equalizer toggle, presets and custom bands; and the v2.7 items — screen-off playback, headphone unplug, airplane-mode reconnect, resume chip and call ducking.
 
+
+The build is verified both in CI and locally: `gradle :app:assembleDebug` produces `app/build/outputs/apk/debug/app-debug.apk`, and `gradle :app:testDebugUnitTest` runs the 14 JVM tests with 0 failures (JDK 17, Gradle 8.11.1, Android SDK 36, build-tools 36.0.0).
+
 ## Remaining work
-- The Gradle release build compiles and a signed APK was produced with this toolchain; physical-device QA (extraction reliability across site changes, playback, effects) is still pending.
+- The debug APK builds and the 14 JVM unit tests pass; physical-device QA (extraction reliability across site changes, playback, effects) is still pending, and `UiSmokeTest` has not been run on a device or emulator.
 - The extraction scripts target the directories' current page markup; if either site is redesigned, the listing harvester or the stream decryption may need updating.
 
 This independent app is not affiliated with RadioIndia.in, RadiosIndia.com or any broadcaster.
