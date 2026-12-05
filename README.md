@@ -1,15 +1,21 @@
-# Radio India Smart Player — Material You + Room + Media3 (v2.7)
+# Radio India Smart Player — Material You + Room + Media3 (v2.8)
 
-## What's new in v2.7 — Playback & Stability
+## What's new in v2.8 — Equalizer & Stream Quality
+- **Five-band equalizer for the native background player**: a new Tune button in the mini-player opens the equalizer — an enable switch, the device's own presets (Normal, Classical, Dance, Jazz, Pop, Rock, …) as chips, and per-band custom level sliders with frequency (60 Hz – 1 kHz…) and dB labels. The band count, frequency centers and level range are read from the device's audio engine at runtime, so they always match what the hardware supports.
+- **Equalizer settings persist**: the enabled flag, the chosen preset and every custom band level are stored locally (SharedPreferences). Whenever the playback service starts, it re-attaches the equalizer to the player's audio session and re-applies your stored curve before enabling the effect — the sound stays the way you left it across app restarts.
+- **Live stream quality readout**: while a native stream plays, the mini-player's health line shows what the stream actually delivers — codec (AAC / MP3 / Opus / FLAC / Dolby Digital…), sample rate, bitrate and channel layout, e.g. `LIVE RADIO • AAC • 44.1 kHz • 128 kbps • stereo`. Anything the stream doesn't advertise is simply omitted.
+- **Engine details**: the player now owns a pre-generated, stable audio session id (`AudioManager.generateAudioSessionId` passed to `ExoPlayer.Builder.setAudioSessionId`) so the effect can attach before playback starts; audio Format changes are published from the service to the UI through shared in-process state.
+- App version updated to 2.8 (versionCode 10). No database schema change and no new permissions — the upgrade from v2.7 is a plain app update.
+
+## What was in v2.7 — Playback & Stability
 - **One-tap retry after a stream failure**: when a live stream drops or fails to load, the mini-player's play button turns into a **reconnect** button that replays the last stream (prepare + play). The error message names the error and points at the retry button.
-- **Playback health in the mini-player**: the status line now shows **STREAM OFFLINE** / **BUFFERING** / **SLEEP TIMER SET** / **LIVE RADIO** based on the actual player state instead of a static label.
+- **Playback health in the mini-player**: the status line shows **STREAM OFFLINE** / **BUFFERING** / **SLEEP TIMER SET** / **LIVE RADIO** (v2.8 appends the live stream quality when known) based on the actual player state instead of a static label.
 - **Continue listening**: the Listen tab shows a resume chip for the most recently played native stream — one tap reconnects you to the station you listened to last, even after an app restart (remembered locally in SharedPreferences).
 - **Playback service hardening** (`RadioPlaybackService`):
   - Media **audio attributes with automatic audio-focus handling** — the stream now ducks or pauses correctly against calls, navigation prompts and other media apps.
   - **Pause on becoming noisy** — playback pauses when headphones are unplugged instead of blasting from the speaker.
   - **Network wake mode** — a partial wake lock is held while buffering so live streams keep playing with the screen off.
   - **Clean task removal** — the service stops itself when the app task is swiped away and nothing is playing.
-- App version updated to 2.7 (versionCode 9). No database schema change and no new permissions — the upgrade from v2.6 is a plain app update.
 
 ## What was in v2.6 — Second website source: RadiosIndia.com
 - **RadiosIndia.com is now embedded alongside RadioIndia.in.** The Listen tab has a **Website source** switcher (Material 3 segmented buttons) to move between the two directories; the choice is remembered across app restarts and restored after process death.
@@ -54,21 +60,22 @@
 Listening history (`lastPlayedAt`) is device-local and never exported, so imports never distort the receiving device's Recently played ordering.
 
 ## Data and privacy
-Station names, direct stream URLs, artwork URLs, region, language, genre, favourite state and last-played timestamps are stored locally in Room. They are not uploaded by this app. Export only happens when you choose a file through the system picker; import only reads files you pick. The last-played station remembered for the resume chip is also device-local.
+Station names, direct stream URLs, artwork URLs, region, language, genre, favourite state and last-played timestamps are stored locally in Room. The equalizer configuration (enabled flag, preset, band levels) is stored locally in SharedPreferences. None of it is uploaded by this app. Export only happens when you choose a file through the system picker; import only reads files you pick. The last-played station remembered for the resume chip is also device-local.
 
 ## Website boundary (RadioIndia.in & RadiosIndia.com)
 RadioIndia.in and RadiosIndia.com are embedded as directories and website playback surfaces through the WebView. The app does not scrape station listings from either site, extract stream URLs, proxy audio or rehost third-party broadcasts — navigation is limited to each site's own hosts, and both sites play audio in their own player inside the WebView. Native catalogue listings are built only from user-added authorized streams, imported files you choose, or a permitted API/feed if one becomes available in a future version.
 
-## Upgrade notes (v2.6 → v2.7)
-- No schema change: database stays at schema version 2, so the upgrade from v2.6 is a plain app update (coming from v2.3/v2.4, `MIGRATION_1_2` still applies).
-- No new permissions. The v2.7 behaviour changes live entirely inside the playback service and the player wiring.
-- If a stream was playing when v2.6 was last used, the new resume chip appears on the Listen tab after the update.
+## Upgrade notes (v2.7 → v2.8)
+- No schema change: database stays at schema version 2, so the upgrade from v2.7 is a plain app update (coming from v2.3/v2.4, `MIGRATION_1_2` still applies).
+- No new permissions. The equalizer attaches to the app's own audio session, which needs no extra permission.
+- The equalizer applies to the **native background player** only; audio played inside the WebView sites keeps using the sites' own players.
+- If a stream doesn't advertise codec/bitrate metadata, the quality readout gracefully falls back to the plain LIVE RADIO label.
 
 ## Build
 1. Open in Android Studio with Android SDK 35.
 2. Sync Gradle. Dependencies: Room 2.6.1, KSP 2.0.21-1.0.28, Coil Compose 2.7.0, Media3 1.11.1 and activity-compose 1.10.0 (SAF result APIs).
 3. Build via **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-4. Test: play a stream and turn off the screen (wake mode); unplug headphones mid-playback (auto-pause); enter airplane mode to fail a stream and use the reconnect button; kill the app and reopen it to see the Continue listening chip; place a call during playback (audio focus ducking).
+4. Test: play a stream and open the equalizer from the mini-player (Tune button); pick a preset and confirm the sound changes; toggle the equalizer off and on mid-playback; check the status line shows codec/bitrate while playing; verify the equalizer setting survives an app restart; re-test v2.7 items — screen-off playback, headphone unplug, airplane-mode reconnect, resume chip and call ducking.
 
 ## Remaining work
 - Full Gradle build and physical-device QA have not been run in this environment; build the project in Android Studio and fix any compilation issues that surface.
