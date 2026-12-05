@@ -90,7 +90,8 @@ object WebCatalog {
         "document.querySelectorAll('iframe[src]').forEach(function(e){var u=e.src||e.getAttribute('src')||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);else add(u,embeds);});" +
         "document.querySelectorAll('a[href]').forEach(function(e){var u=e.href||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);});" +
         "document.querySelectorAll('script:not([src])').forEach(function(e){var x=e.textContent||'',m,re=/(https?:\\/\\/[^\\s<>]+)/ig;while((m=re.exec(x))!==null){var u=m[1].replace(/[)'\\x22,;]+$/,'');if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);}});" +
-        "AndroidCatalog.onStationPage(json,t,location.href,JSON.stringify({direct:direct,embeds:embeds}));" +
+        "function scanResources(){var entries=[];try{entries=performance.getEntriesByType('resource')||[]}catch(e){}entries.forEach(function(e){var u=e.name||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);});}" +
+        "scanResources();setTimeout(function(){scanResources();AndroidCatalog.onStationPage(json,t,location.href,JSON.stringify({direct:direct,embeds:embeds}));},7000);" +
         "})()"
 
     private val MAIN = Handler(Looper.getMainLooper())
