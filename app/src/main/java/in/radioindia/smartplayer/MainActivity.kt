@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
                     onOnlineRadioViewCreated = { onlineRadioWebView = it },
                     onOnlineRadioTitleChanged = { pageTitle ->
                         val cleaned = pageTitle.substringBefore(" | ").substringBefore(" - OnlineRadioFM").trim()
-                        if (cleaned.isNotBlank() && !cleaned.equals("OnlineRadioFM", true)) {
+                        if (cleaned.isNotBlank() && !cleaned.contains("onlineradiofm", true)) {
                             onlineRadioStationTitle = cleaned
                             playingTitle = cleaned
                         }
@@ -828,6 +828,7 @@ class MainActivity : ComponentActivity() {
         }
         catalogWebView?.let(WebCatalog::stopMedia)
         onlineRadioWebView?.let(WebCatalog::stopMedia)
+        if (onlineRadioActive) activeTab = "Listen"
         onlineRadioActive = false
         onlineRadioPageUrl = ""
         onlineRadioStationTitle = ""
