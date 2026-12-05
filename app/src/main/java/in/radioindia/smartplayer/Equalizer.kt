@@ -121,7 +121,8 @@ object EqualizerManager {
 
     /** Sets one band to a custom level (and leaves preset mode). */
     fun setBandLevel(band: Int, level: Int) {
-        prefs?.edit()\n            ?.putInt("eq_band_$band", level)
+        prefs?.edit()
+            ?.putInt("eq_band_$band", level)
             ?.putInt("eq_preset", -1)
             ?.apply()
         val eq = equalizer ?: return
