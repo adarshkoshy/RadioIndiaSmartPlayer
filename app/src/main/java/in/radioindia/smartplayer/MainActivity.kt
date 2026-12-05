@@ -1267,17 +1267,50 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun RadioIndiaTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
+    // Branded palette is intentionally independent of device wallpaper so
+    // station cards, playback surfaces and navigation remain visually coherent.
     val dark = isSystemInDarkTheme()
-    val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = Color(0xFF79E2C0),
+            onPrimary = Color(0xFF00382B),
+            primaryContainer = Color(0xFF124B3C),
+            onPrimaryContainer = Color(0xFFD0F8E9),
+            secondary = Color(0xFFFFB68F),
+            onSecondary = Color(0xFF51230D),
+            secondaryContainer = Color(0xFF65351F),
+            onSecondaryContainer = Color(0xFFFFDCC8),
+            background = Color(0xFF0B1210),
+            onBackground = Color(0xFFE6F1EC),
+            surface = Color(0xFF101A17),
+            onSurface = Color(0xFFE6F1EC),
+            surfaceVariant = Color(0xFF25332E),
+            onSurfaceVariant = Color(0xFFB7C9C1),
+            surfaceContainer = Color(0xFF17231F),
+            surfaceContainerLow = Color(0xFF121D19),
+            surfaceContainerHigh = Color(0xFF202D28),
+            outline = Color(0xFF53665D)
+        )
     } else {
-        if (dark) darkColorScheme(
-            primary = Color(0xFFD0BCFF), secondary = Color(0xFFCCC2DC),
-            surface = Color(0xFF141318), background = Color(0xFF101116)
-        ) else lightColorScheme(
-            primary = Color(0xFF6750A4), secondary = Color(0xFF625B71),
-            surface = Color(0xFFFFFBFE), background = Color(0xFFF7F2FA)
+        lightColorScheme(
+            primary = Color(0xFF087B60),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFD1F4E7),
+            onPrimaryContainer = Color(0xFF062F25),
+            secondary = Color(0xFF99502F),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFFFE1D1),
+            onSecondaryContainer = Color(0xFF3A180B),
+            background = Color(0xFFF4F8F5),
+            onBackground = Color(0xFF17211D),
+            surface = Color(0xFFFFFFFF),
+            onSurface = Color(0xFF17211D),
+            surfaceVariant = Color(0xFFE4ECE7),
+            onSurfaceVariant = Color(0xFF4E6258),
+            surfaceContainer = Color(0xFFEBF2ED),
+            surfaceContainerLow = Color(0xFFF8FBF9),
+            surfaceContainerHigh = Color(0xFFE2EBE5),
+            outline = Color(0xFF71847A)
         )
     }
     MaterialTheme(colorScheme = scheme, content = content)
@@ -1384,6 +1417,7 @@ private fun RadioIndiaApp(
     var deleteTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
     var bulkDeleteTarget by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showPlayerActions by remember { mutableStateOf(false) }
     if (selectionMode) {
         BackHandler(onBack = onExitSelection)
     }
@@ -1415,52 +1449,117 @@ private fun RadioIndiaApp(
         bottomBar = {
             Column {
                 if (playingTitle.isNotBlank()) {
-                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, tonalElevation = 3.dp,
-                        modifier = Modifier.fillMaxWidth().clickable { showExpandedPlayer = true }) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(playingTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                                // v2.7: live playback health in the mini-player.
-                                // v2.8: live stream quality (codec / sample rate / bitrate).
-                                Text(
-                                    when {
-                                        streamFailed -> "STREAM OFFLINE"
-                                        isBuffering -> "BUFFERING…"
-                                        sleepTimerActive -> "SLEEP TIMER SET"
-                                        else -> {
-                                            val info = PlaybackStats.streamInfo
-                                            if (info.isNullOrBlank()) "LIVE RADIO" else "LIVE RADIO • $info"
-                                        }
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth().clickable { showExpandedPlayer = true }
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (playingArtworkUrl.isNotBlank()) {
+                                coil.compose.AsyncImage(
+                                    model = playingArtworkUrl,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
                                 )
+                            } else {
+                                Surface(
+                                    modifier = Modifier.size(48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    }
+                                }
                             }
-                            IconButton(onClick = onPreviousFavorite) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    playingTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = when {
+                                            streamFailed -> MaterialTheme.colorScheme.error
+                                            isBuffering -> MaterialTheme.colorScheme.tertiary
+                                            isPlaying -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.outline
+                                        },
+                                        modifier = Modifier.size(7.dp)
+                                    ) {}
+                                    Spacer(Modifier.width(6.dp))
+                                    val info = PlaybackStats.streamInfo
+                                    Text(
+                                        when {
+                                            streamFailed -> "STREAM OFFLINE"
+                                            isBuffering -> "CONNECTING"
+                                            sleepTimerActive -> "SLEEP TIMER SET"
+                                            isPlaying -> if (info.isNullOrBlank()) "LIVE RADIO" else "LIVE RADIO • $info"
+                                            else -> "PAUSED"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { onPreviousFavorite() }) {
                                 Icon(Icons.Filled.SkipPrevious, "Previous favourite station")
                             }
-                            IconButton(onClick = if (streamFailed) onRetryStream else onTogglePlayback) {
+                            FilledIconButton(
+                                onClick = { if (streamFailed) onRetryStream() else onTogglePlayback() },
+                                modifier = Modifier.size(44.dp)
+                            ) {
                                 Icon(
                                     if (streamFailed) Icons.Filled.Refresh
-                                    else if (isPlaying) Icons.Filled.Pause
-                                    else Icons.Filled.PlayArrow,
-                                    if (streamFailed) "Reconnect stream" else "Play or pause"
+                                    else if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    if (streamFailed) "Reconnect stream" else if (isPlaying) "Pause" else "Play"
                                 )
                             }
-                            IconButton(onClick = { onOpenEqualizer(); showEqualizer = true }) {
-                                Icon(Icons.Filled.Tune, "Equalizer")
+                            Box {
+                                IconButton(onClick = { showPlayerActions = true }) {
+                                    Icon(Icons.Filled.MoreVert, "More playback actions")
+                                }
+                                DropdownMenu(
+                                    expanded = showPlayerActions,
+                                    onDismissRequest = { showPlayerActions = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Equalizer") },
+                                        leadingIcon = { Icon(Icons.Filled.Tune, null) },
+                                        onClick = {
+                                            showPlayerActions = false
+                                            onOpenEqualizer()
+                                            showEqualizer = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (sleepTimerActive) "Sleep timer is set" else "Sleep timer") },
+                                        leadingIcon = { Icon(Icons.Filled.Bedtime, null) },
+                                        onClick = {
+                                            showPlayerActions = false
+                                            showSleepDialog = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Stop playback") },
+                                        leadingIcon = { Icon(Icons.Filled.Stop, null) },
+                                        onClick = {
+                                            showPlayerActions = false
+                                            onStopPlayback()
+                                        }
+                                    )
+                                }
                             }
-                            IconButton(onClick = { showSleepDialog = true }) {
-                                Icon(Icons.Filled.Bedtime, "Sleep timer")
-                            }
-                            IconButton(onClick = onNextFavorite) {
-                                Icon(Icons.Filled.SkipNext, "Next favourite station")
-                            }
-                            IconButton(onClick = onStopPlayback) { Icon(Icons.Filled.Close, "Close player") }
                         }
                     }
                 }
