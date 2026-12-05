@@ -54,7 +54,7 @@ object WebCatalog {
 
     /** Plain anchors on RadiosIndia and card links on RadioIndia.in. */
     private const val LISTING_SCRIPT =
-        "(function(){var sent=false;" +
+        "(function(){var sent=false,collected={};" +
         "function txt(e){return (e&&e.textContent||'').replace(/\\s+/g,' ').trim()}" +
         "function abs(h){try{return new URL(h,location.href).href.split('#')[0]}catch(e){return ''}}" +
         "var excluded=/^(home|hindi|tamil|malayalam|kannada|punjabi|english|bollywood|akashvani|more radios|more tamil|more air radios|show more|load more|image|about us|help|contact us|all regions|kerala|karnataka|maharashtra|tamil nadu|andhra pradesh|west bengal|delhi)$/i;" +
@@ -71,8 +71,9 @@ object WebCatalog {
         "name=name.replace(/\\s+/g,' ').trim();if(!name||excluded.test(name)||/^more\\b/i.test(name)||/^image:?$/i.test(name))continue;" +
         "if(seen[u])continue;seen[u]=1;var art=img?(img.getAttribute('data-src')||img.getAttribute('data-lazy-src')||img.getAttribute('data-original')||img.getAttribute('src')||''):'';" +
         "if(art)art=abs(art);out.push({t:name,u:u,i:art});}return out;}" +
-        "function send(){if(sent)return;var out=collect();if(out.length){sent=true;AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(out));}}" +
-        "send();setTimeout(send,1200);setTimeout(send,3000);setTimeout(function(){if(!sent){sent=true;AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(collect()));}},5000);" +
+        "function scan(){collect().forEach(function(x){collected[x.u]=x;});}" +
+        "function send(){if(sent)return;scan();sent=true;var out=Object.keys(collected).map(function(k){return collected[k]});AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(out));}" +
+        "scan();setTimeout(scan,1200);setTimeout(scan,3000);setTimeout(send,5000);" +
         "})()";
 
 
