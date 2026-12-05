@@ -9,7 +9,7 @@ Radio India Smart Player is a native Kotlin Android application using Jetpack Co
 | MainActivity.kt | Compose host, navigation, station selection, player-controller connection and app state |
 | RadioPlaybackService.kt | Media3 ExoPlayer and MediaSessionService for direct authorized internet-radio streams |
 | WebCatalog.kt | Hidden WebView catalogue reader for supported sources that the app currently integrates with programmatically |
-| OnlineRadioPlayerScreen.kt | Visible in-app WebView for OnlineRadioFM's own station page/player |
+| OnlineRadioPlayerScreen.kt | Invisible, attached WebView host for OnlineRadioFM's own station page/player |
 | StationCatalog.kt and data/ | Room station persistence, favourites and listening history |
 | Equalizer.kt | Audio effects attached to the Media3 audio session |
 | FmRadioCapability.kt | FM feature/installed-system-app capability hints; not a tuner driver |
@@ -22,9 +22,9 @@ User-provided or supported-directory stream URLs are validated and passed to the
 
 ### OnlineRadioFM.in path
 
-OnlineRadioFM station pages are opened in an in-app WebView. The website's own player is used. The app does not programmatically extract stream URLs or rehost audio from this source.
+OnlineRadioFM station pages are loaded in an invisible, attached in-app WebView while the native Compose screens remain visible. The website's own player is used. Top-level navigation to hosts outside OnlineRadioFM is blocked, so links do not launch an external browser. The app does not programmatically extract stream URLs or rehost audio from this source.
 
-This separation is intentional: OnlineRadioFM's [Terms of Service](https://onlineradiofm.in/terms-of-service) describe its directory role and prohibit data-mining/scraping or similar extraction methods. The website player is therefore not represented as a native Media3 stream. The app listens for HTML audio/video play, pause, buffering and error events exposed by the top-level page and reflects those states in its mini-player and expanded Now Playing UI. This is best-effort only: cross-origin embedded player frames are isolated by browser security and may not expose their media state or accept host-app commands. The website's own controls remain authoritative.
+This separation is intentional: OnlineRadioFM's [Terms of Service](https://onlineradiofm.in/terms-of-service) describe its directory role and prohibit data-mining/scraping or similar extraction methods. The website player is therefore not represented as a native Media3 stream. The app listens for HTML audio/video play, pause, buffering and error events exposed by the top-level page and reflects those states in its mini-player and expanded Now Playing UI. This is best-effort only: cross-origin embedded player frames are isolated by browser security and may not expose their media state or accept host-app commands. Website audio may continue while the app is backgrounded, subject to Android/WebView lifecycle and process limits, but it is not hosted by the native Media3 foreground service and is not guaranteed to survive process termination. The website's own controls remain authoritative.
 
 ### FM hardware path
 
