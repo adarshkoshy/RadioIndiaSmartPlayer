@@ -1252,7 +1252,6 @@ class MainActivity : ComponentActivity() {
                 try {
                   doc.querySelectorAll('audio,video').forEach(function(a) {
                     a.muted = window.__radioIndiaMuted;
-                    if (window.__radioIndiaMuted) a.volume = 0;
                     count++;
                   });
                   doc.querySelectorAll('iframe').forEach(function(frame) {
