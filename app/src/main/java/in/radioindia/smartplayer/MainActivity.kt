@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
@@ -1154,6 +1155,7 @@ class MainActivity : ComponentActivity() {
             catalogStatus = "This station page is outside the enabled directory sources."
             return
         }
+        catalogStatus = "OnlineRadioFM opens its station player on the original website."
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             .onFailure { catalogStatus = "No browser is available to open this station page." }
     }
