@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
     private var catalogStatus by mutableStateOf("")
     private var catalogViewOpen by mutableStateOf(false)
     private var onlineRadioActive by mutableStateOf(false)
+    private var onlineRadioMuted by mutableStateOf(false)
     private var onlineRadioPageUrl by mutableStateOf("")
     private var onlineRadioStationTitle by mutableStateOf("")
     private var onlineRadioWebView: WebView? = null
@@ -267,9 +268,11 @@ class MainActivity : ComponentActivity() {
                     catalogViewOpen = catalogViewOpen,
                     onCloseCatalog = { catalogViewOpen = false },
                     onlineRadioActive = onlineRadioActive,
+                    onlineRadioMuted = onlineRadioMuted,
                     onlineRadioPageUrl = onlineRadioPageUrl,
                     onlineRadioStationTitle = onlineRadioStationTitle,
                     onOnlineRadioViewCreated = { onlineRadioWebView = it },
+                    onToggleOnlineRadioMute = { toggleOnlineRadioMute() },
                     onOnlineRadioTitleChanged = { pageTitle ->
                         val cleaned = pageTitle.substringBefore(" | ").substringBefore(" - OnlineRadioFM").trim()
                         if (cleaned.isNotBlank() && !cleaned.contains("onlineradiofm", true)) {
@@ -279,9 +282,11 @@ class MainActivity : ComponentActivity() {
                     },
                     onOnlineRadioPlaybackStateChanged = { state ->
                         when (state) {
-                            "playing" -> { isPlaying = true; isBuffering = false; streamFailed = false; playbackMessage = "OnlineRadioFM website player is playing." }
+                            "playing" -> { isPlaying = true; isBuffering = false; streamFailed = false; playbackMessage = if (onlineRadioMuted) "OnlineRadioFM is playing muted." else "OnlineRadioFM website player is playing." }
                             "buffering" -> { isPlaying = false; isBuffering = true; streamFailed = false; playbackMessage = "OnlineRadioFM website player is buffering." }
                             "paused" -> { isPlaying = false; isBuffering = false; playbackMessage = "OnlineRadioFM website player is paused." }
+                            "muted" -> { onlineRadioMuted = true; playbackMessage = "OnlineRadioFM is playing muted." }
+                            "unmuted" -> { onlineRadioMuted = false; playbackMessage = "OnlineRadioFM website audio is unmuted." }
                             "error" -> { isPlaying = false; isBuffering = false; streamFailed = true; playbackMessage = "OnlineRadioFM website player reported a media error." }
                         }
                     },
@@ -383,7 +388,7 @@ class MainActivity : ComponentActivity() {
                     onBassBoost = { setBassBoost(it) },
                     onStereoWidth = { setStereoWidth(it) },
                     onLoudnessBoost = { setLoudnessBoost(it) },
-                    onTogglePlayback = { if (onlineRadioActive) toggleOnlineRadioPlayback() else togglePlayback() },
+                    onTogglePlayback = { togglePlayback() },
                     onStopPlayback = { closeNowPlaying() },
                     onPreviousFavorite = { moveFavoriteStation(-1) },
                     onNextFavorite = { moveFavoriteStation(1) },
@@ -845,6 +850,7 @@ class MainActivity : ComponentActivity() {
         onlineRadioWebView?.let(WebCatalog::stopMedia)
         if (onlineRadioActive) activeTab = "Listen"
         onlineRadioActive = false
+        onlineRadioMuted = false
         onlineRadioPageUrl = ""
         onlineRadioStationTitle = ""
         onlineRadioWebView = null
@@ -1211,6 +1217,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         onlineRadioActive = true
+        onlineRadioMuted = false
         onlineRadioPageUrl = url
         onlineRadioStationTitle = title
         activeFavoritePageUrl = nativeFavorites.firstOrNull { it.url == url }?.url
@@ -1224,20 +1231,46 @@ class MainActivity : ComponentActivity() {
         catalogStatus = ""
     }
 
-    /** Best-effort control for same-page HTML media; embedded cross-origin players retain their own controls. */
-    private fun toggleOnlineRadioPlayback() {
+    /**
+     * The Now Playing transport control mutes/unmutes OnlineRadioFM instead
+     * of pausing the website's player, so its stream can keep running.
+     * Cross-origin iframe audio cannot be controlled by page JavaScript.
+     */
+    private fun toggleOnlineRadioMute() {
         val view = onlineRadioWebView
         if (view == null) {
             playbackMessage = "The OnlineRadioFM page is still loading."
             return
         }
-        view.evaluateJavascript(
-            "(function(){var a=document.querySelector('audio,video');if(!a)return 'unavailable';if(a.paused){a.play();return 'play';}a.pause();return 'pause';})()"
-        ) { result ->
-            when (result?.trim('"')) {
-                "play" -> { isPlaying = true; playbackMessage = "OnlineRadioFM web player playing." }
-                "pause" -> { isPlaying = false; playbackMessage = "OnlineRadioFM web player paused." }
-                else -> playbackMessage = "Use the station page's own play controls; its player is embedded or cross-origin."
+        val mute = !onlineRadioMuted
+        onlineRadioMuted = mute
+        val js = """
+            (function(){
+              window.__radioIndiaMuted = $mute;
+              var count = 0;
+              function apply(doc) {
+                try {
+                  doc.querySelectorAll('audio,video').forEach(function(a) {
+                    a.muted = window.__radioIndiaMuted;
+                    if (window.__radioIndiaMuted) a.volume = 0;
+                    count++;
+                  });
+                  doc.querySelectorAll('iframe').forEach(function(frame) {
+                    try { if (frame.contentDocument) apply(frame.contentDocument); } catch(e) {}
+                  });
+                } catch(e) {}
+              }
+              apply(document);
+              return count;
+            })()
+        """.trimIndent()
+        view.evaluateJavascript(js) { result ->
+            val count = result?.trim('"')?.toIntOrNull() ?: 0
+            playbackMessage = when {
+                mute && count > 0 -> "OnlineRadioFM is still playing, but its accessible page audio is muted."
+                !mute && count > 0 -> "OnlineRadioFM website audio is unmuted."
+                mute -> "Mute requested. The site's cross-origin embedded player may not expose audio controls."
+                else -> "Unmute requested. Use the website player if its embedded audio remains muted."
             }
         }
     }
@@ -1488,9 +1521,11 @@ private fun RadioIndiaApp(
     catalogViewOpen: Boolean = false,
     onCloseCatalog: () -> Unit = {},
     onlineRadioActive: Boolean = false,
+    onlineRadioMuted: Boolean = false,
     onlineRadioPageUrl: String = "",
     onlineRadioStationTitle: String = "",
     onOnlineRadioViewCreated: (WebView) -> Unit = {},
+    onToggleOnlineRadioMute: () -> Unit = {},
     onOnlineRadioTitleChanged: (String) -> Unit = {},
     onOnlineRadioPlaybackStateChanged: (String) -> Unit = {}
 ) {
@@ -1536,7 +1571,7 @@ private fun RadioIndiaApp(
         },
         bottomBar = {
             Column {
-                if (playingTitle.isNotBlank()) {
+                if (playingTitle.isNotBlank() || onlineRadioActive) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         tonalElevation = 2.dp,
@@ -1566,7 +1601,7 @@ private fun RadioIndiaApp(
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    playingTitle,
+                                    if (onlineRadioActive) onlineRadioStationTitle.ifBlank { playingTitle.ifBlank { "OnlineRadioFM.in" } } else playingTitle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontWeight = FontWeight.SemiBold,
@@ -1587,10 +1622,12 @@ private fun RadioIndiaApp(
                                     val info = PlaybackStats.streamInfo
                                     Text(
                                         when {
-                                            onlineRadioActive && isBuffering -> "ONLINE RADIOFM • BUFFERING"
-                                            onlineRadioActive && isPlaying -> "ONLINE RADIOFM • PLAYING"
                                             onlineRadioActive && streamFailed -> "ONLINE RADIOFM • PLAYER ERROR"
-                                            onlineRadioActive -> "ONLINE RADIOFM • IN-APP PLAYER"
+                                            onlineRadioActive && isBuffering -> "ONLINE RADIOFM • BUFFERING"
+                                            onlineRadioActive && onlineRadioMuted && isPlaying -> "ONLINE RADIOFM • PLAYING MUTED"
+                                            onlineRadioActive && isPlaying -> "ONLINE RADIOFM • PLAYING"
+                                            onlineRadioActive && onlineRadioMuted -> "ONLINE RADIOFM • MUTED"
+                                            onlineRadioActive -> "ONLINE RADIOFM • WEBSITE PLAYER"
                                             streamFailed -> "STREAM OFFLINE"
                                             isBuffering -> "CONNECTING"
                                             sleepTimerActive -> "SLEEP TIMER SET"
@@ -1608,13 +1645,28 @@ private fun RadioIndiaApp(
                                 Icon(Icons.Filled.SkipPrevious, "Previous favourite station")
                             }
                             FilledIconButton(
-                                onClick = { if (streamFailed) onRetryStream() else onTogglePlayback() },
+                                onClick = {
+                                    if (onlineRadioActive) onToggleOnlineRadioMute()
+                                    else if (streamFailed) onRetryStream()
+                                    else onTogglePlayback()
+                                },
                                 modifier = Modifier.size(44.dp)
                             ) {
                                 Icon(
-                                    if (streamFailed) Icons.Filled.Refresh
-                                    else if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    if (streamFailed) "Reconnect stream" else if (isPlaying) "Pause" else "Play"
+                                    when {
+                                        onlineRadioActive && onlineRadioMuted -> Icons.Filled.VolumeOff
+                                        onlineRadioActive -> Icons.Filled.VolumeUp
+                                        streamFailed -> Icons.Filled.Refresh
+                                        isPlaying -> Icons.Filled.Pause
+                                        else -> Icons.Filled.PlayArrow
+                                    },
+                                    when {
+                                        onlineRadioActive && onlineRadioMuted -> "Unmute OnlineRadioFM"
+                                        onlineRadioActive -> "Mute OnlineRadioFM"
+                                        streamFailed -> "Reconnect stream"
+                                        isPlaying -> "Pause"
+                                        else -> "Play"
+                                    }
                                 )
                             }
                             Box {
@@ -1663,8 +1715,7 @@ private fun RadioIndiaApp(
                     Triple("Discover", Icons.Filled.Explore, "Discover"),
                     Triple("Regions", Icons.Filled.Public, "Regions"),
                     Triple("Favourites", Icons.Filled.Favorite, "Favourites"),
-                    Triple("FM Radio", Icons.Filled.Radio, "FM Radio"),
-                    Triple("Web Player", Icons.Filled.Language, "OnlineRadio")
+                    Triple("FM Radio", Icons.Filled.Radio, "FM Radio")
                 ).forEach { (label, icon, route) ->
                     NavigationBarItem(
                         selected = tab == route,
