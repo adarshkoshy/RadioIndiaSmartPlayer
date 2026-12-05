@@ -1,4 +1,4 @@
-package in.radioindia.smartplayer
+package `in`.radioindia.smartplayer
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -22,14 +22,15 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import in.radioindia.smartplayer.data.StationDatabase
-import in.radioindia.smartplayer.data.StationEntity
+import `in`.radioindia.smartplayer.data.StationDatabase
+import `in`.radioindia.smartplayer.data.StationEntity
 import coil.compose.AsyncImage
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -189,7 +190,7 @@ class MainActivity : ComponentActivity() {
     private var stereoWidthLevel by mutableIntStateOf(0)
     private var loudnessBoostLevel by mutableIntStateOf(0)
     private lateinit var prefs: SharedPreferences
-    private lateinit var stationDao: in.radioindia.smartplayer.data.StationDao
+    private lateinit var stationDao: `in`.radioindia.smartplayer.data.StationDao
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1385,7 +1386,7 @@ private fun FavoritesScreen(
             LazyColumn(modifier = Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(nativeFavorites) { station ->
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, vertical = 6.dp),
+                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             if (station.artworkUrl.isNotBlank()) {
                                 AsyncImage(model = station.artworkUrl, contentDescription = "${station.title} artwork",
@@ -1398,7 +1399,7 @@ private fun FavoritesScreen(
                                     }
                                 }
                             }
-                            Column(Modifier.weight(1f).clickable { onPlayNative(station) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Column(Modifier.weight(1f).clickable { onPlayNative(station) }.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
                                 Text(station.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val meta = listOf(station.region, station.language, station.genre)
                                     .filter { it.isNotBlank() }
@@ -1470,10 +1471,10 @@ private fun FavoritesScreen(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
                 items(favorites) { item ->
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, vertical = 6.dp),
+                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Language, null, tint = MaterialTheme.colorScheme.primary)
-                            Column(Modifier.weight(1f).clickable { onOpen(item.url) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Column(Modifier.weight(1f).clickable { onOpen(item.url) }.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
                                 Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(prettyUrl(item.url), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
