@@ -762,8 +762,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openPage(url: String) {
+        if (!isAllowedWebUrl(url)) return
         currentPage = url
         activeTab = "Listen"
+        // Keep the partner directory loaded in its own WebView; Compose remains the visible UI.
         webView?.loadUrl(url)
     }
 
