@@ -1181,8 +1181,8 @@ private fun ListenScreen(
     onPageChanged: (String) -> Unit
 ) {
     var showStreamDialog by remember { mutableStateOf(false) }
-    var directoryPage by remember { mutableStateOf(currentPage) }
     var showPageDialog by remember { mutableStateOf(false) }
+    var selectedPage by remember { mutableStateOf(currentPage) }
     Column(modifier.fillMaxSize()) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1205,16 +1205,15 @@ private fun ListenScreen(
             }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text("Website source", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Website source", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 sources.forEachIndexed { index, source ->
-                    SegmentedButton(
-                        selected = source.id == activeSourceId,
+                    SegmentedButton(selected = source.id == activeSourceId,
                         onClick = { onSourceChange(source.id) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = sources.size)
-                    ) { Text(source.label) }
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = sources.size)) {
+                        Text(source.label)
+                    }
                 }
             }
         }
@@ -1238,10 +1237,7 @@ private fun ListenScreen(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Now browsing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(currentTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
@@ -1251,8 +1247,7 @@ private fun ListenScreen(
                 Icon(if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite")
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Native background player", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(playbackMessage, style = MaterialTheme.typography.bodySmall,
@@ -1269,38 +1264,26 @@ private fun ListenScreen(
             currentPage = currentPage,
             onOpenPage = { url ->
                 if (isAllowedWebUrl(url)) {
-                    directoryPage = url
+                    selectedPage = url
                     onPageChanged(url)
+                    webViewProvider // retain API compatibility; navigation is handled by MainActivity
                     showPageDialog = true
                 }
             },
             onAddStream = { showStreamDialog = true }
         )
     }
-
     if (showPageDialog) {
         AlertDialog(
             onDismissRequest = { showPageDialog = false },
-            title = { Text("Open directory page") },
-            text = { Text("The selected page is available in the website directory. The native player remains separate from this view.") },
-            confirmButton = {
-                TextButton(onClick = { showPageDialog = false }) { Text("Close") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showPageDialog = false
-                }) { Text("Done") }
-            }
+            title = { Text("Directory page selected") },
+            text = { Text("This native directory shell keeps the website separate from the player. Use the partner website's own page when a full station listing is required.") },
+            confirmButton = { TextButton(onClick = { showPageDialog = false }) { Text("OK") } }
         )
     }
-
     if (showStreamDialog) {
-        AddStationDialog(
-            onDismiss = { showStreamDialog = false },
-            onAdd = onAddStream
-        )
+        AddStationDialog(onDismiss = { showStreamDialog = false }, onAdd = onAddStream)
     }
-
 }
 
 /**
