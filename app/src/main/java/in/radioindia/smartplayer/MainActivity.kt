@@ -919,9 +919,9 @@ class MainActivity : ComponentActivity() {
             "/radio/maharashtra" -> "marathiradio.html"
             "/radio/west-bengal" -> "banglaradio.html"
             "/radio/delhi", "/radio/national-capital-territory-of-delhi", "/radio/rajasthan", "/radio/uttar-pradesh" -> "hindiradio.html"
-            else -> "index.html"
+            else -> ""
         }
-        return source.home.trimEnd('/') + "/" + page
+        return if (page.isBlank()) source.home else source.home.trimEnd('/') + "/" + page
     }
     private fun onRegionCatalogEvent(sourceId: String, event: CatalogEvent) {
         when (event) {
