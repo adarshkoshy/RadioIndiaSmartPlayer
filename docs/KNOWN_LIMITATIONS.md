@@ -2,14 +2,14 @@
 
 ## OnlineRadioFM.in
 
-**Current behavior:** selecting an OnlineRadioFM station opens its original station page inside the app's Web Player tab. It no longer launches an external browser.
+**Current behavior:** selecting an OnlineRadioFM station loads its original station page in an invisible, attached in-app WebView. The app's native screens remain visible; top-level navigation to external hosts is blocked rather than handed to a browser.
 
-**Why it is not a native Media3 stream:** the directory's [Terms of Service](https://onlineradiofm.in/terms-of-service) prohibit data mining/scraping and similar extraction methods. The app therefore does not harvest direct stream URLs from OnlineRadioFM pages. The website controls playback.
+**Why it is not a native Media3 stream:** the directory's [Terms of Service](https://onlineradiofm.in/terms-of-service) prohibit data mining/scraping and similar extraction methods. The app therefore does not harvest direct stream URLs from OnlineRadioFM pages. The website controls playback. The hidden WebView allows page audio to run without displaying a separate web-player screen, subject to Android/WebView lifecycle limits.
 
 **Consequences:**
 - The page's play/pause controls are authoritative.
 - The app shows the selected station in the mini-player and expanded Now Playing view. It synchronizes play/pause/buffering/error states when the top-level page exposes HTML media events; cross-origin embedded players may not expose those events, so state can remain unknown or stale.
-- Media3 notification/lock-screen controls, stream quality, equalizer and native background-session behavior are not guaranteed for this WebView audio.
+- Media3 notification/lock-screen controls, stream quality, equalizer and native foreground-service persistence are not available for this WebView audio. Android may suspend or terminate WebView playback when the app/process is backgrounded; continuous playback is not guaranteed.
 - A broadcaster-authorized direct stream URL can still be added separately through the native Add Stream workflow.
 
 ## FM hardware radio
