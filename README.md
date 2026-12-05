@@ -1,7 +1,7 @@
 # Radio India Smart Player — Native Android Internet Radio
 
 ## Current development notes
-- **OnlineRadioFM.in runs in an invisible in-app WebView.** Selecting a station loads its original page in the background while the app keeps its native screens visible. Top-level links outside OnlineRadioFM are blocked instead of opening an external browser.
+- **OnlineRadioFM.in runs in an invisible in-app WebView.** Selecting a station loads its original page in the background while the app keeps its native screens visible. The station is shown in the Now Playing bar. Its transport button mutes/unmutes accessible website audio rather than pausing the site player. Top-level links outside OnlineRadioFM are blocked instead of opening an external browser.
 - **OnlineRadioFM playback remains website-owned.** The app does not extract stream URLs from this source. Its hidden WebView can play audio when the page/browser permits it, and the app reflects media events exposed by the top-level page. Cross-origin embedded players may not expose state. Native Media3 lock-screen controls, equalizer and guaranteed foreground-service persistence are not provided for this website audio.
 - **FM Radio remains capability-detection and handoff groundwork.** Hardware tuning requires a device-specific vendor backend, tuner service/JNI library and compatible audio routing. A generic Snapdragon label does not guarantee that those components are exposed to third-party apps.
 - **CI policy:** the Android emulator smoke workflow has been removed at the user's request. The APK build/pre-release workflow remains enabled on pushes to main and manual dispatch.
