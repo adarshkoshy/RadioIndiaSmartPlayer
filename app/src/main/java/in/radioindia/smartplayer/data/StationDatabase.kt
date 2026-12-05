@@ -1,4 +1,4 @@
-package in.radioindia.smartplayer.data
+package `in`.radioindia.smartplayer.data
 
 import android.content.Context
 import androidx.room.Dao

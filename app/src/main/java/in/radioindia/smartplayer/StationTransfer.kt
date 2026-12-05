@@ -1,6 +1,6 @@
-package in.radioindia.smartplayer
+package `in`.radioindia.smartplayer
 
-import in.radioindia.smartplayer.data.StationEntity
+import `in`.radioindia.smartplayer.data.StationEntity
 import org.json.JSONArray
 import org.json.JSONObject
 
