@@ -12,9 +12,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,7 +35,8 @@ import androidx.compose.ui.unit.dp
  * antenna path, or audio route is available to third-party applications.
  */
 internal data class FmRadioCapability(
-    val advertisedFeatures: List<String>
+    val advertisedFeatures: List<String>,
+    val systemFmAppInstalled: Boolean
 ) {
     val hardwareHintPresent: Boolean
         get() = advertisedFeatures.isNotEmpty()
@@ -47,10 +50,18 @@ internal object FmRadioCapabilityDetector {
 
     fun detect(context: Context): FmRadioCapability {
         val packageManager = context.packageManager
+        val fmAppInstalled = try {
+            val appInfo = packageManager.getApplicationInfo("com.android.fmradio", 0)
+            (appInfo.flags and PackageManager.FLAG_SYSTEM) != 0 ||
+                (appInfo.flags and PackageManager.FLAG_UPDATED_SYSTEM_APP) != 0
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
         return FmRadioCapability(
             advertisedFeatures = candidateFeatures.filter { feature ->
                 packageManager.hasSystemFeature(feature)
-            }
+            },
+            systemFmAppInstalled = fmAppInstalled
         )
     }
 }
@@ -119,6 +130,24 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+
+        if (capability.systemFmAppInstalled) {
+            Button(
+                onClick = {
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage("com.android.fmradio")
+                    if (launchIntent != null) runCatching { context.startActivity(launchIntent) }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Filled.Launch, contentDescription = null)
+                Text("  Open device FM Radio")
+            }
+            Text(
+                "A system FM radio app is installed. FM controls are provided by the device firmware app.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Card(
