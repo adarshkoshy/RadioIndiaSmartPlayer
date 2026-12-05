@@ -244,7 +244,18 @@ class MainActivity : ComponentActivity() {
                     isBuffering = isBuffering,
                     streamFailed = streamFailed,
                     playbackMessage = playbackMessage,
-                    sources = WEB_SOURCES,
+                    sources = enabledSources,
+                    onSaveSources = { updated ->
+                        val safe = if (updated.none { it.enabled }) updated.map { it.copy(enabled = true) } else updated
+                        enabledSources = safe
+                        allowedWebSources = safe
+                        SourceRegistry.save(prefs, safe)
+                        if (safe.none { it.id == activeSourceId && it.enabled }) {
+                            activeSourceId = safe.first { it.enabled }.id
+                            currentPage = safe.first { it.enabled }.home
+                        }
+                        createHiddenCatalogWebView(currentPage)
+                    },
                     activeSourceId = activeSourceId,
                     onSourceChange = { switchSource(it) },
                     onAddStream = { title, url, artwork, region, language, genre, save ->
@@ -944,6 +955,7 @@ private fun RadioIndiaApp(
     streamFailed: Boolean,
     playbackMessage: String,
     sources: List<WebSource>,
+    onSaveSources: (List<WebSource>) -> Unit = {},
     activeSourceId: String,
     onSourceChange: (String) -> Unit,
     onAddStream: (String, String, String, String, String, String, Boolean) -> Unit,
@@ -1023,6 +1035,7 @@ private fun RadioIndiaApp(
     var editTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
     var deleteTarget by remember { mutableStateOf<NativeStreamStation?>(null) }
     var bulkDeleteTarget by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     if (selectionMode) {
         BackHandler(onBack = onExitSelection)
     }
@@ -1039,6 +1052,9 @@ private fun RadioIndiaApp(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    }
                     IconButton(onClick = onFavoriteCurrent) {
                         Icon(if (isSaved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             contentDescription = "Save current page",
