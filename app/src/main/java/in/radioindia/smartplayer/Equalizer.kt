@@ -1,7 +1,10 @@
 package in.radioindia.smartplayer
 
 import android.content.SharedPreferences
+import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -118,8 +121,7 @@ object EqualizerManager {
 
     /** Sets one band to a custom level (and leaves preset mode). */
     fun setBandLevel(band: Int, level: Int) {
-        prefs?.edit()
-            ?.putInt("eq_band_$band", level)
+        prefs?.edit()\n            ?.putInt("eq_band_$band", level)
             ?.putInt("eq_preset", -1)
             ?.apply()
         val eq = equalizer ?: return
@@ -134,6 +136,103 @@ object EqualizerManager {
         return runCatching {
             (0 until bandCount).map { eq.getBandLevel(it.toShort()).toInt() }
         }.getOrDefault(emptyList())
+    }
+}
+
+/**
+ * v2.9 extra sound effects on the same audio session: bass boost, stereo
+ * widening (virtualizer) and a loudness boost for quiet streams. Strengths are
+ * persisted in SharedPreferences and re-applied whenever the service
+ * attaches to a fresh audio session. An effect is only enabled while its
+ * strength is above zero, so nothing is silently active at level 0.
+ *
+ * Each effect is created independently: if the device's audio engine does not
+ * support one of them (or the vendor build blocks it), the others keep
+ * working and the missing one simply stays inactive.
+ */
+object AudioEffectsManager {
+    private var bassBoost: BassBoost? = null
+    private var virtualizer: Virtualizer? = null
+    private var loudness: LoudnessEnhancer? = null
+    private var prefs: SharedPreferences? = null
+
+    /** True once at least one effect is attached to the player session. */
+    var attached by mutableStateOf(false)
+
+    /** Bass boost strength 0..1000, persisted as fx_bass. */
+    fun setBassStrength(strength: Int) {
+        prefs?.edit()?.putInt("fx_bass", strength)?.apply()
+        val bounded = strength.coerceIn(0, 1000)
+        runCatching {
+            bassBoost?.setStrength(bounded.toShort())
+            bassBoost?.enabled = bounded > 0
+        }
+    }
+
+    /** Stereo widening strength 0..1000, persisted as fx_widen. */
+    fun setStereoWidth(strength: Int) {
+        prefs?.edit()?.putInt("fx_widen", strength)?.apply()
+        val bounded = strength.coerceIn(0, 1000)
+        runCatching {
+            virtualizer?.setStrength(bounded.toShort())
+            virtualizer?.enabled = bounded > 0
+        }
+    }
+
+    /**
+     * Loudness boost in milli-bels, 0..1000 (0 to +10 dB), persisted as
+     * fx_gain_mb. Useful for streams that broadcast at low volume.
+     */
+    fun setLoudnessBoost(milliBels: Int) {
+        prefs?.edit()?.putInt("fx_gain_mb", milliBels)?.apply()
+        val bounded = milliBels.coerceIn(0, 1000)
+        runCatching {
+            loudness?.setTargetGain(bounded)
+            loudness?.enabled = bounded > 0
+        }
+    }
+
+    /**
+     * Attaches all three effects to the given audio session. Called from the
+     * playback service right after the equalizer attaches; idempotent for as
+     * long as the session lives.
+     */
+    fun attach(audioSessionId: Int, preferences: SharedPreferences) {
+        prefs = preferences
+        if (attached) return
+        bassBoost = try {
+            BassBoost(0, audioSessionId)
+        } catch (_: Exception) {
+            null
+        }
+        virtualizer = try {
+            Virtualizer(0, audioSessionId)
+        } catch (_: Exception) {
+            null
+        }
+        loudness = try {
+            LoudnessEnhancer(audioSessionId)
+        } catch (_: Exception) {
+            null
+        }
+        // Re-apply the stored strengths before anything plays; each setter
+        // only enables its effect above zero, so a stored strength of 0
+        // keeps the effect off, exactly as the user left it.
+        setBassStrength(preferences.getInt("fx_bass", 0))
+        setStereoWidth(preferences.getInt("fx_widen", 0))
+        setLoudnessBoost(preferences.getInt("fx_gain_mb", 0))
+        attached = bassBoost != null || virtualizer != null || loudness != null
+    }
+
+    /** Detaches all effects when the playback service is destroyed. */
+    fun release() {
+        runCatching { bassBoost?.release() }
+        runCatching { virtualizer?.release() }
+        runCatching { loudness?.release() }
+        bassBoost = null
+        virtualizer = null
+        loudness = null
+        attached = false
     }
 }
 

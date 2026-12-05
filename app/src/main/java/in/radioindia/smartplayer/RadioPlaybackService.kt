@@ -30,6 +30,11 @@ import androidx.media3.session.MediaSessionService
  *   effects can attach before playback starts; the equalizer hangs off it.
  * - The player's current audio Format is published to PlaybackStats so the
  *   mini-player can show the live stream's codec, sample rate and bitrate.
+ *
+ * v2.9:
+ * - Bass boost, stereo widening and the loudness boost attach to the same
+ *   audio session right behind the equalizer, and re-apply their stored
+ *   strengths before playback so the sound matches what the user configured.
  */
 class RadioPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
@@ -49,10 +54,10 @@ class RadioPlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setAudioSessionId(audioSessionId)
             .build()
-        EqualizerManager.attach(
-            audioSessionId,
-            getSharedPreferences("radioindia_player", MODE_PRIVATE)
-        )
+        val prefs = getSharedPreferences("radioindia_player", MODE_PRIVATE)
+        EqualizerManager.attach(audioSessionId, prefs)
+        // v2.9: bass boost / stereo widening / loudness on the same session.
+        AudioEffectsManager.attach(audioSessionId, prefs)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 publishAudioFormat(player)
@@ -92,6 +97,7 @@ class RadioPlaybackService : MediaSessionService() {
         }
         mediaSession = null
         EqualizerManager.release()
+        AudioEffectsManager.release()
         PlaybackStats.clear()
         super.onDestroy()
     }
