@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
     private var catalogStatus by mutableStateOf("")
     private var catalogViewOpen by mutableStateOf(false)
     private var onlineRadioActive by mutableStateOf(false)
+    private var onlineRadioNowPlaying by mutableStateOf(false)
     private var onlineRadioMuted by mutableStateOf(false)
     private var onlineRadioPageUrl by mutableStateOf("")
     private var onlineRadioStationTitle by mutableStateOf("")
@@ -268,6 +269,7 @@ class MainActivity : ComponentActivity() {
                     catalogViewOpen = catalogViewOpen,
                     onCloseCatalog = { catalogViewOpen = false },
                     onlineRadioActive = onlineRadioActive,
+                    onlineRadioNowPlaying = onlineRadioNowPlaying,
                     onlineRadioMuted = onlineRadioMuted,
                     onlineRadioPageUrl = onlineRadioPageUrl,
                     onlineRadioStationTitle = onlineRadioStationTitle,
@@ -277,7 +279,7 @@ class MainActivity : ComponentActivity() {
                         val cleaned = pageTitle.substringBefore(" | ").substringBefore(" - OnlineRadioFM").trim()
                         if (cleaned.isNotBlank() && !cleaned.contains("onlineradiofm", true)) {
                             onlineRadioStationTitle = cleaned
-                            playingTitle = cleaned
+                            if (onlineRadioNowPlaying) playingTitle = cleaned
                         }
                     },
                     onOnlineRadioPlaybackStateChanged = { state ->
@@ -850,6 +852,7 @@ class MainActivity : ComponentActivity() {
         onlineRadioWebView?.let(WebCatalog::stopMedia)
         if (onlineRadioActive) activeTab = "Listen"
         onlineRadioActive = false
+        onlineRadioNowPlaying = false
         onlineRadioMuted = false
         onlineRadioPageUrl = ""
         onlineRadioStationTitle = ""
@@ -1217,6 +1220,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         onlineRadioActive = true
+        onlineRadioNowPlaying = showNowPlaying
         onlineRadioMuted = false
         onlineRadioPageUrl = url
         onlineRadioStationTitle = title
@@ -1520,6 +1524,7 @@ private fun RadioIndiaApp(
     catalogViewOpen: Boolean = false,
     onCloseCatalog: () -> Unit = {},
     onlineRadioActive: Boolean = false,
+    onlineRadioNowPlaying: Boolean = false,
     onlineRadioMuted: Boolean = false,
     onlineRadioPageUrl: String = "",
     onlineRadioStationTitle: String = "",
@@ -1570,7 +1575,7 @@ private fun RadioIndiaApp(
         },
         bottomBar = {
             Column {
-                if (playingTitle.isNotBlank() || onlineRadioActive) {
+                if (playingTitle.isNotBlank() || (onlineRadioActive && onlineRadioNowPlaying)) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         tonalElevation = 2.dp,
