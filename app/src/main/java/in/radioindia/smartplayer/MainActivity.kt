@@ -322,7 +322,8 @@ class MainActivity : ComponentActivity() {
                     },
                     resumeStation = resumeStation,
                     onPlayResume = {
-                        playAuthorizedStream(it.title, it.url, false, it.artworkUrl, it.region, it.language, it.genre)
+                        playAuthorizedStream(it.title, it.url, false, it.artworkUrl, it.region, it.language, it.genre,
+                            allowHttpStream = it.genre.startsWith("directory-stream:"))
                     },
                     onRetryStream = { retryLastStream() },
                     sleepTimerActive = sleepTimerActive,
@@ -609,14 +610,15 @@ class MainActivity : ComponentActivity() {
     /** v2.7: last played station remembered across restarts for the resume chip. */
     private fun readResumeStation(): NativeStreamStation? {
         val url = prefs.getString("last_station_url", null) ?: return null
-        if (!url.startsWith("https://")) return null
+        val savedGenre = prefs.getString("last_station_genre", "").orEmpty()
+        if (!url.startsWith("https://") && !(url.startsWith("http://") && savedGenre.startsWith("directory-stream:"))) return null
         return NativeStreamStation(
             title = prefs.getString("last_station_title", "").orEmpty(),
             url = url,
             artworkUrl = prefs.getString("last_station_artwork", "").orEmpty(),
             region = prefs.getString("last_station_region", "").orEmpty(),
             language = prefs.getString("last_station_language", "").orEmpty(),
-            genre = prefs.getString("last_station_genre", "").orEmpty()
+            genre = savedGenre
         )
     }
 
@@ -866,7 +868,7 @@ class MainActivity : ComponentActivity() {
                     artworkUrl = station.artworkUrl,
                     region = "",
                     language = "",
-                    genre = "",
+                    genre = "directory-stream:${station.sourceId}",
                     allowHttpStream = true
                 )
                 // After resolving one station, restore the listing view.
@@ -954,11 +956,14 @@ class MainActivity : ComponentActivity() {
     }
     /** v3.0: user tapped a station card: resolve its stream silently. */
     private fun playFavoriteStation(station: NativeStreamStation) {
-        if (station.genre.startsWith("directory:")) {
-            val sourceId = station.genre.removePrefix("directory:")
+        if (station.genre.startsWith("directory-page:")) {
+            val sourceId = station.genre.removePrefix("directory-page:")
             playWebStation(WebStation(station.title, station.url, station.artworkUrl, sourceId))
         } else {
-            playAuthorizedStream(station.title, station.url, false, station.artworkUrl, station.region, station.language, station.genre)
+            playAuthorizedStream(
+                station.title, station.url, false, station.artworkUrl, station.region, station.language,
+                station.genre, allowHttpStream = station.genre.startsWith("directory-stream:")
+            )
         }
     }
 
@@ -973,7 +978,7 @@ class MainActivity : ComponentActivity() {
                 lastPlayedAt = existing?.lastPlayedAt ?: 0L,
                 region = existing?.region.orEmpty(),
                 language = existing?.language.orEmpty(),
-                genre = "directory:${station.sourceId}"
+                genre = "directory-page:${station.sourceId}"
             ))
             loadNativeStations()
         }
