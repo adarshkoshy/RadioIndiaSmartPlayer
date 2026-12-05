@@ -34,6 +34,7 @@ fun OnlineRadioPlayerScreen(
     modifier: Modifier = Modifier,
     stationTitle: String,
     pageUrl: String,
+    muted: Boolean,
     onWebViewCreated: (WebView) -> Unit,
     onTitleChanged: (String) -> Unit,
     onPlaybackStateChanged: (String) -> Unit
@@ -65,7 +66,7 @@ fun OnlineRadioPlayerScreen(
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
                         view?.evaluateJavascript(
-                            "(function(){function report(s){console.log('__RADIO_INDIA_MEDIA__:'+s);}function attach(a){if(a.dataset.radioIndiaObserved==='1')return;a.dataset.radioIndiaObserved='1';a.addEventListener('play',function(){report('playing');});a.addEventListener('playing',function(){report('playing');});a.addEventListener('pause',function(){report('paused');});a.addEventListener('waiting',function(){report('buffering');});a.addEventListener('stalled',function(){report('buffering');});a.addEventListener('ended',function(){report('paused');});a.addEventListener('error',function(){report('error');});report(a.paused?'paused':(a.readyState<3?'buffering':'playing'));}document.querySelectorAll('audio,video').forEach(attach);new MutationObserver(function(rs){rs.forEach(function(r){r.addedNodes.forEach(function(n){if(n.nodeType!==1)return;if(n.matches&&n.matches('audio,video'))attach(n);if(n.querySelectorAll)n.querySelectorAll('audio,video').forEach(attach);});});}).observe(document.documentElement,{childList:true,subtree:true});})()",
+                            "(function(){window.__radioIndiaMuted=$muted;function report(s){console.log('__RADIO_INDIA_MEDIA__:'+s);}function attach(a){if(a.dataset.radioIndiaObserved==='1')return;a.dataset.radioIndiaObserved='1';a.muted=window.__radioIndiaMuted===true;if(a.muted)a.volume=0;a.addEventListener('play',function(){report('playing');});a.addEventListener('playing',function(){report('playing');});a.addEventListener('pause',function(){report('paused');});a.addEventListener('volumechange',function(){report(a.muted?'muted':'unmuted');});a.addEventListener('waiting',function(){report('buffering');});a.addEventListener('stalled',function(){report('buffering');});a.addEventListener('ended',function(){report('paused');});a.addEventListener('error',function(){report('error');});report(a.paused?'paused':(a.readyState<3?'buffering':'playing'));}function scan(root){root.querySelectorAll('audio,video').forEach(attach);}scan(document);new MutationObserver(function(rs){rs.forEach(function(r){r.addedNodes.forEach(function(n){if(n.nodeType!==1)return;if(n.matches&&n.matches('audio,video'))attach(n);if(n.querySelectorAll)n.querySelectorAll('audio,video').forEach(attach);});});}).observe(document.documentElement,{childList:true,subtree:true});})()",
                             null
                         )
                     }
@@ -97,6 +98,7 @@ fun OnlineRadioPlayerScreen(
                 view.tag = pageUrl
                 view.loadUrl(pageUrl)
             }
+            view.evaluateJavascript("window.__radioIndiaMuted = $muted", null)
             onWebViewCreated(view)
         }
     )
