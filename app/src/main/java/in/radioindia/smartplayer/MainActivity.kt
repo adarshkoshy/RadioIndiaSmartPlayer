@@ -424,16 +424,19 @@ class MainActivity : ComponentActivity() {
                 mediaController = controllerFuture?.get()
                 mediaController?.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) {
-                        isPlaying = playing
-                        if (playing) streamFailed = false
+                        if (!onlineRadioActive) {
+                            isPlaying = playing
+                            if (playing) streamFailed = false
+                        }
                     }
                     override fun onMediaMetadataChanged(metadata: MediaMetadata) {
-                        playingTitle = metadata.title?.toString().orEmpty()
+                        if (!onlineRadioActive) playingTitle = metadata.title?.toString().orEmpty()
                     }
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                        playingTitle = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
+                        if (!onlineRadioActive) playingTitle = mediaItem?.mediaMetadata?.title?.toString().orEmpty()
                     }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        if (onlineRadioActive) return
                         val failedUri = mediaController?.currentMediaItem?.localConfiguration?.uri
                         Log.e("RadioPlayback", "Playback failed: code=${error.errorCode} name=${error.errorCodeName} uri=$failedUri cause=${error.cause}", error)
                         if (tryNextResolvedStreamCandidate()) return
@@ -446,6 +449,7 @@ class MainActivity : ComponentActivity() {
                             " Tap the retry button to reconnect."
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (onlineRadioActive) return
                         isBuffering = playbackState == Player.STATE_BUFFERING
                         playbackMessage = when (playbackState) {
                             Player.STATE_BUFFERING -> "Buffering live audio…"
