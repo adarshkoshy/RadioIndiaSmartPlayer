@@ -1070,6 +1070,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sourceRegionUrl(source: WebSource, path: String): String {
+        if (source.id == "onlineradiofm") return source.home
         if (source.id != "radiosindia" || path == "/") return source.home.trimEnd('/') + path
         val page = when (path) {
             "/radio/kerala" -> "malayalamradio.html"
