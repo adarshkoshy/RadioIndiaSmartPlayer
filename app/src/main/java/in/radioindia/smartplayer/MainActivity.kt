@@ -63,32 +63,17 @@ private const val RADIO_HOME = "https://www.radioindia.in"
  * own host allow-list; navigation outside those hosts is blocked. Stream
  * URLs are never scraped from these sites — they remain playback surfaces.
  */
-data class WebSource(
-    val id: String,
-    val label: String,
-    val home: String,
-    val hosts: List<String>
-)
-
 private val WEB_SOURCES = listOf(
-    WebSource(
-        id = "radioindia",
-        label = "RadioIndia.in",
-        home = RADIO_HOME,
-        hosts = listOf("www.radioindia.in", "radioindia.in")
-    ),
-    WebSource(
-        id = "radiosindia",
-        label = "RadiosIndia.com",
-        home = "https://radiosindia.com",
-        hosts = listOf("radiosindia.com", "www.radiosindia.com")
-    )
+    WebSource("radioindia", "RadioIndia.in", RADIO_HOME, listOf("www.radioindia.in", "radioindia.in")),
+    WebSource("radiosindia", "RadiosIndia.com", "https://radiosindia.com", listOf("radiosindia.com", "www.radiosindia.com"))
 )
 
-/** True when the URL belongs to one of the embedded website sources. */
-private fun isAllowedWebUrl(url: String): Boolean {
-    val host = Uri.parse(url).host ?: return false
-    return WEB_SOURCES.any { source ->
+/** True when the URL belongs to a currently enabled directory source. */
+private fun isAllowedWebUrl(url: String, sources: List<WebSource> = WEB_SOURCES): Boolean {
+    val uri = Uri.parse(url)
+    if (uri.scheme != "https") return false
+    val host = uri.host ?: return false
+    return sources.filter { it.enabled }.any { source ->
         source.hosts.any { it.equals(host, ignoreCase = true) }
     }
 }
