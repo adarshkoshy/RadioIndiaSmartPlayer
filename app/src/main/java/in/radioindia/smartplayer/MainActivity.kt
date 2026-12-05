@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -350,6 +351,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpen = { openPage(it) },
                     onOpenRegion = { openRegionAcrossSources(it) },
+                    currentRegionPath = currentRegionPath,
                     onFavoriteCurrent = { toggleCurrentFavorite() },
                     onRemoveFavorite = { removeFavorite(it) }
                 )
@@ -1100,6 +1102,7 @@ private fun RadioIndiaApp(
     onTab: (String) -> Unit,
     onOpen: (String) -> Unit,
     onOpenRegion: (String) -> Unit = onOpen,
+    currentRegionPath: String = "/",
     onFavoriteCurrent: () -> Unit,
     onRemoveFavorite: (SavedStation) -> Unit,
     webStations: List<WebStation> = emptyList(),
@@ -1255,7 +1258,7 @@ private fun RadioIndiaApp(
                     statusMessage = catalogStatus,
                     query = webCatalogQuery,
                     onQuery = onWebCatalogQuery,
-                    onRefresh = { openRegionAcrossSources(currentRegionPath) },
+                    onRefresh = { onOpenRegion(currentRegionPath) },
                     onPlay = onPlayWebStation,
                     onSaveFavorite = onSaveWebFavorite,
                     onBack = onCloseCatalog
@@ -1445,8 +1448,6 @@ private fun RadioIndiaApp(
 
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 @Composable
 private fun ListenScreen(
     modifier: Modifier,
