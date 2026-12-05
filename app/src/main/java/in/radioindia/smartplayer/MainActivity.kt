@@ -277,6 +277,14 @@ class MainActivity : ComponentActivity() {
                             playingTitle = cleaned
                         }
                     },
+                    onOnlineRadioPlaybackStateChanged = { state ->
+                        when (state) {
+                            "playing" -> { isPlaying = true; isBuffering = false; streamFailed = false; playbackMessage = "OnlineRadioFM website player is playing." }
+                            "buffering" -> { isPlaying = false; isBuffering = true; streamFailed = false; playbackMessage = "OnlineRadioFM website player is buffering." }
+                            "paused" -> { isPlaying = false; isBuffering = false; playbackMessage = "OnlineRadioFM website player is paused." }
+                            "error" -> { isPlaying = false; isBuffering = false; streamFailed = true; playbackMessage = "OnlineRadioFM website player reported a media error." }
+                        }
+                    },
                     favorites = favorites,
                     playingTitle = playingTitle,
                     playingArtworkUrl = playingArtworkUrl,
@@ -1479,7 +1487,8 @@ private fun RadioIndiaApp(
     onlineRadioPageUrl: String = "",
     onlineRadioStationTitle: String = "",
     onOnlineRadioViewCreated: (WebView) -> Unit = {},
-    onOnlineRadioTitleChanged: (String) -> Unit = {}
+    onOnlineRadioTitleChanged: (String) -> Unit = {},
+    onOnlineRadioPlaybackStateChanged: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var search by remember { mutableStateOf("") }
@@ -1574,9 +1583,12 @@ private fun RadioIndiaApp(
                                     val info = PlaybackStats.streamInfo
                                     Text(
                                         when {
+                                            onlineRadioActive && isBuffering -> "ONLINE RADIOFM • BUFFERING"
+                                            onlineRadioActive && isPlaying -> "ONLINE RADIOFM • PLAYING"
+                                            onlineRadioActive && streamFailed -> "ONLINE RADIOFM • PLAYER ERROR"
+                                            onlineRadioActive -> "ONLINE RADIOFM • IN-APP PLAYER"
                                             streamFailed -> "STREAM OFFLINE"
                                             isBuffering -> "CONNECTING"
-                                            onlineRadioActive -> "ONLINE RADIOFM • IN-APP PLAYER"
                                             sleepTimerActive -> "SLEEP TIMER SET"
                                             isPlaying -> if (info.isNullOrBlank()) "LIVE RADIO" else "LIVE RADIO • $info"
                                             else -> "PAUSED"
@@ -1729,7 +1741,8 @@ private fun RadioIndiaApp(
                 stationTitle = onlineRadioStationTitle,
                 pageUrl = onlineRadioPageUrl,
                 onWebViewCreated = onOnlineRadioViewCreated,
-                onTitleChanged = onOnlineRadioTitleChanged
+                onTitleChanged = onOnlineRadioTitleChanged,
+                onPlaybackStateChanged = onOnlineRadioPlaybackStateChanged
             )
             else -> ListenScreen(
                 modifier = Modifier.padding(padding),
@@ -1865,7 +1878,7 @@ private fun RadioIndiaApp(
                     }
                     Text(playingTitle, style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(when { onlineRadioActive -> "ONLINE RADIOFM • WEBSITE PLAYER"; streamFailed -> "STREAM OFFLINE"; isBuffering -> "BUFFERING…"; isPlaying -> "LIVE RADIO"; else -> "PAUSED" },
+                    Text(when { onlineRadioActive && isBuffering -> "ONLINE RADIOFM • BUFFERING"; onlineRadioActive && isPlaying -> "ONLINE RADIOFM • PLAYING"; onlineRadioActive && streamFailed -> "ONLINE RADIOFM • PLAYER ERROR"; onlineRadioActive -> "ONLINE RADIOFM • WEBSITE PLAYER"; streamFailed -> "STREAM OFFLINE"; isBuffering -> "BUFFERING…"; isPlaying -> "LIVE RADIO"; else -> "PAUSED" },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
