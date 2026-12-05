@@ -1003,11 +1003,14 @@ class MainActivity : ComponentActivity() {
             }
             is CatalogEvent.Failed -> {
                 if (favoritePreloadInFlightUrl == event.url || favoritePreloadInFlightCurrentUrl == event.url) {
+                    val requestedByUser = resolvingStation?.pageUrl == favoritePreloadInFlightUrl
                     Log.w("RadioPlayback", "Favourite preload failed for ${event.url}: ${event.reason}")
                     favoritePreloadInFlightUrl = null
                     favoritePreloadInFlightCurrentUrl = null
-                    startNextFavoritePreload()
-                    return
+                    if (!requestedByUser) {
+                        startNextFavoritePreload()
+                        return
+                    }
                 }
                 val failedStation = resolvingStation
                 resolvingStation = null
@@ -1019,6 +1022,7 @@ class MainActivity : ComponentActivity() {
                 playbackMessage = "Could not resolve a playable stream for ${failedStation?.title ?: "this station"}. " +
                     "The broadcaster may be offline or its player may not expose a compatible stream."
                 catalogStatus = event.reason
+                startNextFavoritePreload()
                 loadCatalog(webCatalogUrl)
             }
         }
