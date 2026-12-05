@@ -1067,6 +1067,10 @@ class MainActivity : ComponentActivity() {
         return if (page.isBlank()) source.home else source.home.trimEnd('/') + "/" + page
     }
     private fun onRegionCatalogEvent(sourceId: String, event: CatalogEvent) {
+        if (event is CatalogEvent.Failed && resolvingStation != null) {
+            onCatalogEvent(event)
+            return
+        }
         if (event is CatalogEvent.Failed && (event.url == favoritePreloadInFlightUrl || event.url == favoritePreloadInFlightCurrentUrl)) {
             Log.w("RadioPlayback", "Favourite preload failed for ${event.url}: ${event.reason}")
             favoritePreloadInFlightUrl = null
