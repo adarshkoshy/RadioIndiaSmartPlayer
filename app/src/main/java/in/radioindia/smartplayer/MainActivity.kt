@@ -1817,6 +1817,7 @@ private fun RadioIndiaApp(
             modifier = Modifier.size(1.dp),
             stationTitle = onlineRadioStationTitle,
             pageUrl = onlineRadioPageUrl,
+            muted = onlineRadioMuted,
             onWebViewCreated = onOnlineRadioViewCreated,
             onTitleChanged = onOnlineRadioTitleChanged,
             onPlaybackStateChanged = onOnlineRadioPlaybackStateChanged
