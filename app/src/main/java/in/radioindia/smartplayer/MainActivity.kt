@@ -1569,7 +1569,8 @@ private fun RadioIndiaApp(
                     Triple("Listen", Icons.Filled.Radio, "Listen"),
                     Triple("Discover", Icons.Filled.Explore, "Discover"),
                     Triple("Regions", Icons.Filled.Public, "Regions"),
-                    Triple("Favourites", Icons.Filled.Favorite, "Favourites")
+                    Triple("Favourites", Icons.Filled.Favorite, "Favourites"),
+                    Triple("FM Radio", Icons.Filled.Radio, "FM Radio")
                 ).forEach { (label, icon, route) ->
                     NavigationBarItem(
                         selected = tab == route,
@@ -1644,6 +1645,7 @@ private fun RadioIndiaApp(
                 onRemoveNative = onRemoveNativeFavorite,
                 onEditNative = { editTarget = it }
             )
+            "FM Radio" -> FmRadioScreen(modifier = Modifier.padding(padding))
             else -> ListenScreen(
                 modifier = Modifier.padding(padding),
                 currentPage = currentPage,
