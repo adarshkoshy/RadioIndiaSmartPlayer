@@ -1,8 +1,12 @@
 package in.radioindia.smartplayer
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -20,6 +24,12 @@ import androidx.media3.session.MediaSessionService
  *   so live streams keep filling the buffer with the screen off.
  * - onTaskRemoved: the service stops itself when the app task is swiped away
  *   and nothing is playing, instead of leaving an idle session around.
+ *
+ * v2.8:
+ * - The player is built around a pre-generated audio session id so audio
+ *   effects can attach before playback starts; the equalizer hangs off it.
+ * - The player's current audio Format is published to PlaybackStats so the
+ *   mini-player can show the live stream's codec, sample rate and bitrate.
  */
 class RadioPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
@@ -30,12 +40,40 @@ class RadioPlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
+        // v2.8: a stable audio session id the equalizer can attach to.
+        val audioSessionId = (getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+            .generateAudioSessionId()
         val player = ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setAudioSessionId(audioSessionId)
             .build()
+        EqualizerManager.attach(
+            audioSessionId,
+            getSharedPreferences("radioindia_player", MODE_PRIVATE)
+        )
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                publishAudioFormat(player)
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                publishAudioFormat(player)
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                publishAudioFormat(player)
+            }
+        })
         mediaSession = MediaSession.Builder(this, player).build()
+    }
+
+    /** v2.8: pushes the live stream's audio format to the UI readout. */
+    private fun publishAudioFormat(player: ExoPlayer) {
+        PlaybackStats.update(
+            runCatching { player.audioFormat }.getOrNull()
+        )
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -53,6 +91,8 @@ class RadioPlaybackService : MediaSessionService() {
             release()
         }
         mediaSession = null
+        EqualizerManager.release()
+        PlaybackStats.clear()
         super.onDestroy()
     }
 }
