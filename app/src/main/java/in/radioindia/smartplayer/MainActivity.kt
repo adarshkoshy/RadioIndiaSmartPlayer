@@ -677,6 +677,7 @@ class MainActivity : ComponentActivity() {
             .build()
         val item = MediaItem.Builder().setUri(parsed).setMediaMetadata(metadata).build()
         if (!genre.startsWith("directory-stream:")) {
+            activeFavoritePageUrl = nativeFavorites.firstOrNull { it.url == parsed.toString() }?.url
             resolvedStreamCandidates = emptyList()
             resolvedStreamCandidateIndex = 0
         }
