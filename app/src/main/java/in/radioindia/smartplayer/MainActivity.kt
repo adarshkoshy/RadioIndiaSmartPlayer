@@ -267,6 +267,13 @@ class MainActivity : ComponentActivity() {
                     onlineRadioPageUrl = onlineRadioPageUrl,
                     onlineRadioStationTitle = onlineRadioStationTitle,
                     onOnlineRadioViewCreated = { onlineRadioWebView = it },
+                    onOnlineRadioTitleChanged = { pageTitle ->
+                        val cleaned = pageTitle.substringBefore(" | ").substringBefore(" - OnlineRadioFM").trim()
+                        if (cleaned.isNotBlank() && !cleaned.equals("OnlineRadioFM", true)) {
+                            onlineRadioStationTitle = cleaned
+                            playingTitle = cleaned
+                        }
+                    },
                     favorites = favorites,
                     playingTitle = playingTitle,
                     playingArtworkUrl = playingArtworkUrl,
@@ -956,6 +963,14 @@ class MainActivity : ComponentActivity() {
     /** Loads a directory page into the hidden WebView for extraction. */
     private fun loadCatalog(url: String) {
         if (!isAllowedWebUrl(url)) return
+        if (Uri.parse(url).host.orEmpty().endsWith("onlineradiofm.in", true)) {
+            webCatalogUrl = url
+            webStations = emptyList()
+            webCatalogLoading = false
+            val isStationPage = WebCatalog.hasStationMarker(url)
+            openDirectoryStation(url, if (isStationPage) "OnlineRadioFM station" else "OnlineRadioFM.in", isStationPage)
+            return
+        }
         val samePage = url == webCatalogUrl && webStations.isNotEmpty()
         webCatalogLoading = !samePage
         if (!samePage) webStations = emptyList()
@@ -1060,8 +1075,17 @@ class MainActivity : ComponentActivity() {
 
     /** Load a region concurrently in each enabled source hidden WebView. */
     private fun openRegionAcrossSources(path: String) {
-        val enabled = enabledSources.filter { it.enabled }
-        if (enabled.isEmpty()) { catalogStatus = "Enable at least one directory source in Settings."; return }
+        val allEnabled = enabledSources.filter { it.enabled }
+        val enabled = allEnabled.filterNot { it.id == "onlineradiofm" }
+        if (enabled.isEmpty()) {
+            val onlineRadio = allEnabled.firstOrNull { it.id == "onlineradiofm" }
+            if (onlineRadio != null) {
+                openDirectoryStation(onlineRadio.home, onlineRadio.label, showNowPlaying = false)
+            } else {
+                catalogStatus = "Enable at least one directory source in Settings."
+            }
+            return
+        }
         activeTab = "Regions"
         currentRegionPath = path
         catalogViewOpen = true
@@ -1165,7 +1189,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Opens OnlineRadioFM's own player inside the app; no stream scraping or external browser handoff. */
-    private fun openDirectoryStation(url: String, title: String) {
+    private fun openDirectoryStation(url: String, title: String, showNowPlaying: Boolean = true) {
         if (!isAllowedWebUrl(url)) {
             catalogStatus = "This station page is outside the enabled directory sources."
             return
@@ -1174,7 +1198,7 @@ class MainActivity : ComponentActivity() {
         onlineRadioPageUrl = url
         onlineRadioStationTitle = title
         activeTab = "OnlineRadio"
-        playingTitle = title
+        playingTitle = if (showNowPlaying) title else ""
         playingArtworkUrl = ""
         isPlaying = false
         isBuffering = false
@@ -1449,7 +1473,8 @@ private fun RadioIndiaApp(
     onlineRadioActive: Boolean = false,
     onlineRadioPageUrl: String = "",
     onlineRadioStationTitle: String = "",
-    onOnlineRadioViewCreated: (WebView) -> Unit = {}
+    onOnlineRadioViewCreated: (WebView) -> Unit = {},
+    onOnlineRadioTitleChanged: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var search by remember { mutableStateOf("") }
@@ -1696,7 +1721,8 @@ private fun RadioIndiaApp(
                 modifier = Modifier.padding(padding),
                 stationTitle = onlineRadioStationTitle,
                 pageUrl = onlineRadioPageUrl,
-                onWebViewCreated = onOnlineRadioViewCreated
+                onWebViewCreated = onOnlineRadioViewCreated,
+                onTitleChanged = onOnlineRadioTitleChanged
             )
             else -> ListenScreen(
                 modifier = Modifier.padding(padding),
