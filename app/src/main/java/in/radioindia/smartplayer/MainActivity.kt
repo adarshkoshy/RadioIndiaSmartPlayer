@@ -426,6 +426,7 @@ class MainActivity : ComponentActivity() {
                     onPlayWebStation = { playWebStation(it) },
                     onSaveWebFavorite = { saveWebFavorite(it) },
                     onCloseCatalog = { closeCatalog() },
+                    onlineRadioActive = onlineRadioActive,
                     onlineRadioPageUrl = onlineRadioPageUrl,
                     onlineRadioStationTitle = onlineRadioStationTitle,
                     onlineRadioMuted = onlineRadioMuted,
@@ -570,7 +571,7 @@ class MainActivity : ComponentActivity() {
                         if (onlineRadioActive) return
                         isBuffering = playbackState == Player.STATE_BUFFERING
                         playbackMessage = when (playbackState) {
-                            Player.STATE_BUFFERING -> "Buffering live audioâ¦"
+                            Player.STATE_BUFFERING -> "Buffering live audio…"
                             Player.STATE_READY -> {
                                 streamFailed = false
                                 if (mediaController?.isPlaying == true) "Playing live radio." else "Stream ready."
@@ -888,7 +889,7 @@ class MainActivity : ComponentActivity() {
         playingArtworkUrl = artwork?.toString().orEmpty()
         streamFailed = false
         isBuffering = true
-        playbackMessage = "Connecting to $cleanTitleâ¦"
+        playbackMessage = "Connecting to $cleanTitle…"
 
         if (!genre.startsWith("directory-stream:")) {
             activeFavoritePageUrl = nativeFavorites.firstOrNull { it.url == parsed.toString() }?.url
@@ -914,7 +915,7 @@ class MainActivity : ComponentActivity() {
         pendingPlayRequest = null
         val metadata = MediaMetadata.Builder()
             .setTitle(cleanTitle)
-            .setArtist("Radio India â¢ Live radio")
+            .setArtist("Radio India • Live radio")
             .apply { if (artwork != null) setArtworkUri(artwork) }
             .build()
         val item = MediaItem.Builder().setUri(parsed).setMediaMetadata(metadata).build()
@@ -1120,7 +1121,7 @@ class MainActivity : ComponentActivity() {
         lastMediaItem = item
         streamFailed = false
         isBuffering = true
-        playbackMessage = "Trying alternate stream ${nextIndex + 1}â¦"
+        playbackMessage = "Trying alternate stream ${nextIndex + 1}…"
         return true
     }
 
@@ -1147,7 +1148,7 @@ class MainActivity : ComponentActivity() {
         streamFailed = false
         isBuffering = true
         val label = stationTitle.ifBlank { item.mediaMetadata.title?.toString().orEmpty() }
-        playbackMessage = "Reconnecting to $labelâ¦"
+        playbackMessage = "Reconnecting to $label…"
     }
 
     private fun sourceForUrl(url: String): WebSource? {
@@ -1265,7 +1266,7 @@ class MainActivity : ComponentActivity() {
         webCatalogLoading = true
         if (!samePage) webStations = emptyList()
         webCatalogUrl = url
-        catalogStatus = "Loading stations from $catalogSourceLabelâ¦"
+        catalogStatus = "Loading stations from $catalogSourceLabel…"
         WebCatalog.loadListing(view, url)
     }
 
@@ -1292,7 +1293,7 @@ class MainActivity : ComponentActivity() {
         webCatalogQuery = ""
         selectedSourceFilter = ""
         webCatalogTitle = defaultRadioRegions.firstOrNull { it.path == path }?.name ?: "Regional stations"
-        catalogStatus = "Loading stations from ${enabled.size} enabled sourcesâ¦"
+        catalogStatus = "Loading stations from ${enabled.size} enabled sources…"
 
         enabled.forEach { source ->
             val view = sourceWebView(source.id) ?: return@forEach
@@ -1347,12 +1348,12 @@ class MainActivity : ComponentActivity() {
             val stillLoading = regionPendingSources.isNotEmpty()
             webCatalogLoading = stillLoading
             catalogStatus = if (stillLoading) {
-                "${webStations.size} stations loaded (${regionPendingSources.size} source(s) still loading)â¦"
+                "${webStations.size} stations loaded (${regionPendingSources.size} source(s) still loading)…"
             } else if (webStations.isEmpty()) {
                 "No stations were found for this region. Try another region or tap Retry."
             } else {
                 "${webStations.size} stations loaded across enabled sources" +
-                    if (regionSourceFailures > 0) " â¢ $regionSourceFailures source(s) unavailable" else ""
+                    if (regionSourceFailures > 0) " • $regionSourceFailures source(s) unavailable" else ""
             }
         } else {
             if (sourceId != activeSingleSourceId) return
@@ -1450,7 +1451,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (isActiveUserStation) {
                         resolvingCurrentUrl = event.pageUrl
-                        catalogStatus = "Inspecting embedded player for ${event.station.title}â¦"
+                        catalogStatus = "Inspecting embedded player for ${event.station.title}…"
                     }
                     WebCatalog.resolveEmbeddedPage(view, event.station, event.pageUrl)
                 }
@@ -1729,7 +1730,7 @@ class MainActivity : ComponentActivity() {
         }
         resolvingStation = station
         resolvingCurrentUrl = station.pageUrl
-        catalogStatus = "Resolving ${station.title}â¦"
+        catalogStatus = "Resolving ${station.title}…"
         if (favoritePreloadInFlightUrl == station.pageUrl) return
         WebCatalog.resolveStation(view, station)
     }
@@ -1852,6 +1853,7 @@ private fun RadioIndiaApp(
     onPlayWebStation: (WebStation) -> Unit,
     onSaveWebFavorite: (WebStation) -> Unit,
     onCloseCatalog: () -> Unit,
+    onlineRadioActive: Boolean,
     onlineRadioPageUrl: String,
     onlineRadioStationTitle: String,
     onlineRadioMuted: Boolean,
