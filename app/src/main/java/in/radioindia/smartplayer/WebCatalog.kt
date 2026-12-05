@@ -80,9 +80,7 @@ object WebCatalog {
     /** Read encrypted directory payloads and common HTML5/embedded audio players. */
     private const val STATION_SCRIPT =
         "(function(){" +
-        "var el=document.getElementById('radio-streams-json'),ts=document.getElementById('last-update');" +
-        "var json=el?el.textContent||'':'';" +
-        "var t=ts?(ts.getAttribute('data-timestamp')||ts.textContent||'').trim():'';" +
+        "function payload(){var el=document.getElementById('radio-streams-json'),ts=document.getElementById('last-update');return {json:el?(el.textContent||''):'',timestamp:ts?(ts.getAttribute('data-timestamp')||ts.textContent||'').trim():''};}" +
         "var direct=[],embeds=[],seen={};" +
         "function add(v,list){if(!v)return;try{var u=new URL(v,location.href).href.split('#')[0];if(!/^https?:/i.test(u)||u===location.href.split('#')[0]||seen[u])return;seen[u]=1;list.push(u)}catch(e){}}" +
         "document.querySelectorAll('audio,video').forEach(function(e){add(e.currentSrc||e.src||e.getAttribute('data-src'),direct);});" +
@@ -90,13 +88,13 @@ object WebCatalog {
         "document.querySelectorAll('[data-url],[data-stream],[data-src],[data-audio],[data-hls]').forEach(function(e){['data-url','data-stream','data-src','data-audio','data-hls'].forEach(function(k){var v=e.getAttribute(k)||'';if(v)add(v,/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(v)?direct:embeds);});});" +
         "document.querySelectorAll('iframe[src]').forEach(function(e){var u=e.src||e.getAttribute('src')||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);else add(u,embeds);});" +
         "document.querySelectorAll('a[href]').forEach(function(e){var u=e.href||'';if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);});" +
-        "document.querySelectorAll('script:not([src])').forEach(function(e){var x=e.textContent||'',m,re=/(https?:\\/\\/[^\\s<>]+)/ig;while((m=re.exec(x))!==null){var u=m[1].replace(/[)'\\x22,;]+$/,'');if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav)(\\?|$)/i.test(u))add(u,direct);}});" +
-        "function isMedia(u){return /\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav|mpd)(\\?|$)/i.test(u)||/(stream|audio|playlist|manifest|icecast|shoutcast|listen|radio).*([?&]|$)/i.test(u);}" +
+        "document.querySelectorAll('script:not([src])').forEach(function(e){var x=e.textContent||'',m,re=/(https?:\\/\\/[^\\s<>]+)/ig;while((m=re.exec(x))!==null){var u=m[1].replace(/[)'\\x22,;]+$/,'');if(/\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav|mpd)(\\?|$)/i.test(u)||/\\/(live|listen|stream|radio|audio|hls)(\\/|[?#]|$)/i.test(u)||/[?&](mount|stream|channel)=/i.test(u))add(u,direct);}});" +
+        "function isMedia(u){return /\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav|mpd)(\\?|$)/i.test(u)||/(stream|audio|playlist|manifest|icecast|shoutcast|listen|radio|live|broadcast|channel|mount|hls)/i.test(u);}" +
         "function scanResources(){var entries=[];try{entries=performance.getEntriesByType('resource')||[]}catch(e){}entries.forEach(function(e){var u=e.name||'';if(isMedia(u))add(u,direct);});}" +
         "function startPlayer(){document.querySelectorAll('audio,video').forEach(function(e){e.muted=true;e.volume=0;try{e.play().catch(function(){});}catch(x){}});" +
         "var controls=document.querySelectorAll('button,[role=button],a,[class*=play],[id*=play]');for(var i=0;i<controls.length;i++){var e=controls[i],s=((e.innerText||e.getAttribute('aria-label')||'')+' '+(e.className||'')+' '+(e.id||'')).toLowerCase();if(/play|listen live|listen now|start radio|live radio/.test(s)&&!/(playlist|display|replay|download)/.test(s)){try{e.click();break;}catch(x){}}}}" +
         "var observer=null;try{observer=new PerformanceObserver(function(list){list.getEntries().forEach(function(e){var u=e.name||'';if(isMedia(u))add(u,direct);});});observer.observe({entryTypes:['resource']});}catch(e){}" +
-        "scanResources();startPlayer();var attempts=0;var timer=setInterval(function(){attempts++;scanResources();if(attempts===2||attempts===4)startPlayer();if(attempts>=8){clearInterval(timer);if(observer)observer.disconnect();AndroidCatalog.onStationPage(json,t,location.href,JSON.stringify({direct:direct,embeds:embeds}));}},2000);" +
+        "scanResources();startPlayer();var attempts=0;var timer=setInterval(function(){attempts++;scanResources();if(attempts===2||attempts===4||attempts===7)startPlayer();if(attempts>=12){clearInterval(timer);if(observer)observer.disconnect();var p=payload();AndroidCatalog.onStationPage(p.json,p.timestamp,location.href,JSON.stringify({direct:direct,embeds:embeds}));}},2000);" +
         "})()"
 
     private val MAIN = Handler(Looper.getMainLooper())
@@ -239,7 +237,7 @@ object WebCatalog {
                     .distinct()
                 val embed = (0 until embeds.length()).asSequence().map { embeds.optString(it) }
                     .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
-                android.util.Log.i("WebCatalog", "Resolved ${streams.size} stream candidate(s) for $url; embeds=${embeds.length()}")
+                android.util.Log.i("WebCatalog", "Resolved ${streams.size} stream candidate(s) for $url; embeds=${embeds.length()}; encryptedPayloadChars=${streamsJson.length}; timestampChars=${timestamp.length}")
                 streams.forEachIndexed { index, candidate -> android.util.Log.d("WebCatalog", "Stream candidate[$index]=$candidate") }
                 MAIN.post {
                     val station = pendingStation
