@@ -865,6 +865,60 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Load a region concurrently in each enabled source hidden WebView. */
+    private fun openRegionAcrossSources(path: String) {
+        val enabled = enabledSources.filter { it.enabled }
+        if (enabled.isEmpty()) { catalogStatus = "Enable at least one directory source in Settings."; return }
+        activeTab = "Regions"
+        catalogViewOpen = true
+        webCatalogLoading = true
+        webStations = emptyList()
+        regionCollectedStations.clear()
+        regionPendingSources.clear()
+        regionSourceFailures = 0
+        webCatalogQuery = ""
+        webCatalogTitle = regionLinks.firstOrNull { it.second == path }?.first ?: "Regional stations"
+        catalogStatus = "Loading stations from ${enabled.size} enabled sources…"
+        enabled.forEach { source ->
+            regionPendingSources.add(source.id)
+            val view = regionCatalogViews[source.id] ?: WebCatalog.create(
+                this, source.id,
+                { event -> onRegionCatalogEvent(source.id, event) },
+                enabled.flatMap { it.hosts }.distinct()
+            ).also { regionCatalogViews[source.id] = it }
+            WebCatalog.loadListing(view, source.home.trimEnd('/') + path)
+        }
+    }
+
+    private fun onRegionCatalogEvent(sourceId: String, event: CatalogEvent) {
+        when (event) {
+            is CatalogEvent.Listing -> {
+                regionCollectedStations.removeAll { it.sourceId == sourceId }
+                regionCollectedStations.addAll(event.stations)
+                regionPendingSources.remove(sourceId)
+                if (regionPendingSources.isEmpty()) {
+                    webStations = regionCollectedStations
+                        .groupBy { it.title.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "") }
+                        .values.map { group -> group.firstOrNull { it.artworkUrl.isNotBlank() } ?: group.first() }
+                        .sortedBy { it.title.lowercase(Locale.ROOT) }
+                    webCatalogLoading = false
+                    catalogStatus = "${webStations.size} stations loaded across enabled sources" +
+                        if (regionSourceFailures > 0) " • $regionSourceFailures source(s) unavailable" else ""
+                }
+            }
+            is CatalogEvent.Failed -> {
+                regionSourceFailures++
+                regionPendingSources.remove(sourceId)
+                if (regionPendingSources.isEmpty()) {
+                    webStations = regionCollectedStations.distinctBy { it.title.trim().lowercase(Locale.ROOT) }
+                    webCatalogLoading = false
+                    catalogStatus = if (webStations.isEmpty()) "No stations were available from enabled sources."
+                        else "${webStations.size} stations loaded; some sources were unavailable."
+                }
+            }
+            else -> onCatalogEvent(event)
+        }
+    }
     /** v3.0: user tapped a station card: resolve its stream silently. */
     private fun playWebStation(station: WebStation) {
         val view = regionCatalogViews[station.sourceId] ?: catalogWebView
