@@ -1,7 +1,9 @@
 <resources>
     <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#B45309</item>
+        <item name="android:colorAccent">@color/studio_primary_light</item>
+        <item name="android:windowBackground">@color/studio_canvas_light</item>
+        <item name="android:colorBackground">@color/studio_canvas_light</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowActionModeOverlay">true</item>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Warm broadcast console dark surface -->
+    <path
+        android:fillColor="#181411"
+        android:pathData="M0,0h128v128h-128z" />
+    <!-- Subtle tonal outer dial ring -->
+    <path
+        android:fillColor="#211B16"
+        android:pathData="M64,14a50,50 0 1,0 0,100a50,50 0 1,0 0,-100z" />
+    <!-- Outer broadcast signal arcs (Marigold Dial #F59E0B) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,42a40,40 0 0,1 60,0"
+        android:strokeColor="#F59E0B"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M43,51a28,28 0 0,1 42,0"
+        android:strokeColor="#F59E0B"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <!-- Warm radio receiver body -->
+    <path
+        android:fillColor="#2B231D"
+        android:pathData="M32,58c0,-4.42 3.58,-8 8,-8h48c4.42,0 8,3.58 8,8v32c0,4.42 -3.58,8 -8,8H40c-4.42,0 -8,-3.58 -8,-8z"
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="3" />
+    <!-- Marigold tuning dial -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M50,64a10,10 0 1,0 0,20a10,10 0 1,0 0,-20z" />
+    <path
+        android:fillColor="#181411"
+        android:pathData="M50,70a4,4 0 1,0 0,8a4,4 0 1,0 0,-8z" />
+    <!-- Warm speaker grille lines -->
+    <path
+        android:fillColor="#F7F3ED"
+        android:pathData="M68,66h18a2,2 0 0,1 0,4H68a2,2 0 0,1 0,-4z" />
+    <path
+        android:fillColor="#C7BEB4"
+        android:pathData="M68,74h18a2,2 0 0,1 0,4H68a2,2 0 0,1 0,-4z" />
+    <path
+        android:fillColor="#C7BEB4"
+        android:pathData="M68,82h12a2,2 0 0,1 0,4H68a2,2 0 0,1 0,-4z" />
+</vector>

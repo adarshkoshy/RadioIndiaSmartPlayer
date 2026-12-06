@@ -3,7 +3,6 @@ package `in`.radioindia.smartplayer
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,37 +10,38 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Launch
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.SettingsInputAntenna
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import `in`.radioindia.smartplayer.ui.StudioIcons
 import `in`.radioindia.smartplayer.ui.StudioRadii
 import `in`.radioindia.smartplayer.ui.StudioSpacing
+import `in`.radioindia.smartplayer.ui.pressScale
 
 /**
  * Android has no universal public API for controlling FM tuner hardware.
  * These feature flags are hints only; they do not prove that a vendor driver,
  * antenna path, or audio route is available to third-party applications.
  */
+@Immutable
 internal data class FmRadioCapability(
     val advertisedFeatures: List<String>,
     val systemFmAppInstalled: Boolean
@@ -83,14 +83,20 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = StudioSpacing.screenHorizontal, vertical = 14.dp),
+            .padding(
+                start = StudioSpacing.screenHorizontal,
+                end = StudioSpacing.screenHorizontal,
+                top = 14.dp,
+                bottom = 24.dp
+            ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = "FM Radio",
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = "Device hardware capability",
@@ -99,13 +105,10 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
             )
         }
 
-        Card(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = StudioRadii.cardShape,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            color = MaterialTheme.colorScheme.surfaceContainer
         ) {
             Column(
                 modifier = Modifier.padding(StudioSpacing.cardPadding),
@@ -122,7 +125,7 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Radio,
+                                imageVector = StudioIcons.Radio,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -146,7 +149,8 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                         "This device does not advertise a recognized Android FM feature. Some manufacturers omit this flag, so this check alone cannot rule out an FM tuner."
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                 )
 
                 Surface(
@@ -161,7 +165,7 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SettingsInputAntenna,
+                            imageVector = StudioIcons.SettingsInputAntenna,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -174,7 +178,8 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                             Text(
                                 text = "FM tuning, scanning, RDS, recording, and antenna audio routing require a compatible device-specific vendor interface. Android does not expose one universal public FM control API.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                             )
                         }
                     }
@@ -192,10 +197,13 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                             runCatching { context.startActivity(launchIntent) }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = StudioSpacing.minTouchTarget)
+                        .pressScale()
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Launch,
+                        imageVector = StudioIcons.Launch,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -205,18 +213,16 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                 Text(
                     text = "A system FM radio app is installed. Hardware FM controls are handled by the device firmware app.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                 )
             }
         }
 
-        Card(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = StudioRadii.cardShape,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(
                 modifier = Modifier.padding(StudioSpacing.cardPadding),
@@ -227,20 +233,22 @@ internal fun FmRadioScreen(modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Info,
+                        imageVector = StudioIcons.Info,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = "How device support works",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
                 Text(
                     text = "The app keeps internet radio independent. A compatible FM backend can be added for supported vendor implementations without changing the internet-radio player. Devices without an accessible tuner continue to use internet radio.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                 )
             }
         }

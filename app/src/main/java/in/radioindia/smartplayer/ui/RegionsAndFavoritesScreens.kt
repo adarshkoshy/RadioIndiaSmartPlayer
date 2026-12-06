@@ -1,7 +1,8 @@
 package `in`.radioindia.smartplayer.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,27 +12,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -42,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,14 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import `in`.radioindia.smartplayer.NativeStreamStation
 import `in`.radioindia.smartplayer.SavedStation
 
+@Immutable
 data class RadioRegion(
     val name: String,
     val path: String,
@@ -112,6 +104,7 @@ fun RegionsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .imePadding()
             .padding(horizontal = StudioSpacing.screenHorizontal)
     ) {
         Spacer(Modifier.height(12.dp))
@@ -123,14 +116,18 @@ fun RegionsScreen(
             Text(
                 text = "Explore by region",
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+                    .semantics { heading() }
             )
             Surface(
                 shape = StudioRadii.pillShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Text(
-                    text = "${filtered.size} regions",
+                    text = if (filtered.size == 1) "1 region" else "${filtered.size} regions",
                     style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -142,22 +139,24 @@ fun RegionsScreen(
         Text(
             text = "Select a state or region to browse stations across all enabled directories.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
         )
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(
             value = search,
             onValueChange = onSearch,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search state or language (e.g. Malayalam)") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            label = { Text("Search regions") },
+            placeholder = { Text("e.g. Kerala or Malayalam") },
+            leadingIcon = { Icon(StudioIcons.Search, contentDescription = null) },
             trailingIcon = {
                 if (search.isNotEmpty()) {
                     IconButton(
                         onClick = { onSearch("") },
                         modifier = Modifier.size(StudioSpacing.minTouchTarget)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        Icon(StudioIcons.Close, contentDescription = "Clear search")
                     }
                 }
             },
@@ -176,7 +175,10 @@ fun RegionsScreen(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(24.dp)
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp)
+                        .widthIn(max = StudioSpacing.maxReadableWidth)
                 ) {
                     Surface(
                         shape = StudioRadii.thumbnailShape,
@@ -185,7 +187,7 @@ fun RegionsScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.SearchOff,
+                                imageVector = StudioIcons.SearchOff,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -194,14 +196,19 @@ fun RegionsScreen(
                     Text(
                         text = "No regions match \"$search\"",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
                     )
                     Text(
                         text = "Try another state name or spoken language.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
                     )
-                    FilledTonalButton(onClick = { onSearch("") }) {
+                    FilledTonalButton(
+                        onClick = { onSearch("") },
+                        modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+                    ) {
                         Text("Reset search")
                     }
                 }
@@ -210,9 +217,13 @@ fun RegionsScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 18.dp)
+                contentPadding = PaddingValues(bottom = 24.dp)
             ) {
-                items(filtered, key = { it.path }) { region ->
+                items(
+                    items = filtered,
+                    key = { it.path },
+                    contentType = { "region" }
+                ) { region ->
                     RegionCard(
                         region = region,
                         onClick = { onOpen(region.path) }
@@ -228,14 +239,20 @@ private fun RegionCard(
     region: RadioRegion,
     onClick: () -> Unit
 ) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+    val interactionSource = remember { MutableInteractionSource() }
+    Surface(
         shape = StudioRadii.cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource, enabled = true)
+            .clip(StudioRadii.cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClickLabel = "Open ${region.name}",
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier
@@ -251,7 +268,7 @@ private fun RegionCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.LocationOn,
+                        imageVector = StudioIcons.LocationOn,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -272,13 +289,13 @@ private fun RegionCard(
                     text = region.languages,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = "Open ${region.name}",
+                imageVector = StudioIcons.ChevronRight,
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -305,39 +322,47 @@ fun FavoritesScreen(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            horizontal = StudioSpacing.screenHorizontal,
-            vertical = 12.dp
+            start = StudioSpacing.screenHorizontal,
+            end = StudioSpacing.screenHorizontal,
+            top = 12.dp,
+            bottom = 24.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "library_title") {
+        item(key = "library_title", contentType = "screen_header") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "Your library",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Text(
                     text = "Pinned stations, listening history, and saved directories",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                 )
             }
         }
 
-        item(key = "pinned_header") {
+        item(key = "pinned_header", contentType = "section_header") {
             Spacer(Modifier.height(4.dp))
             LibrarySectionHeader(title = "Pinned stations", count = nativeFavorites.size)
         }
 
         if (nativeFavorites.isEmpty()) {
-            item(key = "pinned_empty") {
+            item(key = "pinned_empty", contentType = "empty_state") {
                 EmptyLibrarySectionCard(
                     message = "No pinned stations yet. Star a station from a directory or add a stream on Listen."
                 )
             }
         } else {
-            items(nativeFavorites, key = { "pinned_${it.url}" }) { station ->
+            items(
+                items = nativeFavorites,
+                key = { "pinned_${it.url}" },
+                contentType = { "pinned_station" }
+            ) { station ->
                 PinnedLibraryCard(
                     station = station,
                     onPlay = { onPlayNative(station) },
@@ -347,19 +372,23 @@ fun FavoritesScreen(
             }
         }
 
-        item(key = "recent_header") {
+        item(key = "recent_header", contentType = "section_header") {
             Spacer(Modifier.height(6.dp))
             LibrarySectionHeader(title = "Recently played", count = recentStreams.size)
         }
 
         if (recentStreams.isEmpty()) {
-            item(key = "recent_empty") {
+            item(key = "recent_empty", contentType = "empty_state") {
                 EmptyLibrarySectionCard(
                     message = "Stations you listen to will appear here for quick replay."
                 )
             }
         } else {
-            items(recentStreams, key = { "recent_${it.url}" }) { station ->
+            items(
+                items = recentStreams,
+                key = { "recent_${it.url}" },
+                contentType = { "recent_station" }
+            ) { station ->
                 RecentStationCard(
                     station = station,
                     onPlay = { onPlayNative(station) }
@@ -367,19 +396,23 @@ fun FavoritesScreen(
             }
         }
 
-        item(key = "saved_dirs_header") {
+        item(key = "saved_dirs_header", contentType = "section_header") {
             Spacer(Modifier.height(6.dp))
             LibrarySectionHeader(title = "Saved directories", count = favorites.size)
         }
 
         if (favorites.isEmpty()) {
-            item(key = "saved_dirs_empty") {
+            item(key = "saved_dirs_empty", contentType = "empty_state") {
                 EmptyLibrarySectionCard(
                     message = "No saved directory pages."
                 )
             }
         } else {
-            items(favorites, key = { "dir_${it.url}" }) { item ->
+            items(
+                items = favorites,
+                key = { "dir_${it.url}" },
+                contentType = { "saved_directory" }
+            ) { item ->
                 SavedDirectoryCard(
                     item = item,
                     onOpen = { onOpen(item.url) },
@@ -403,7 +436,11 @@ private fun LibrarySectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+                .semantics { heading() }
         )
         Surface(
             shape = StudioRadii.pillShape,
@@ -425,14 +462,15 @@ private fun EmptyLibrarySectionCard(message: String) {
     Surface(
         shape = StudioRadii.cardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(StudioSpacing.cardPaddingCompact)
+            modifier = Modifier
+                .padding(StudioSpacing.cardPaddingCompact)
+                .widthIn(max = StudioSpacing.maxReadableWidth)
         )
     }
 }
@@ -445,15 +483,27 @@ private fun PinnedLibraryCard(
     onEdit: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val meta = remember(station.region, station.language, station.genre) {
+        listOf(station.region, station.language, station.genre)
+            .filter { it.isNotBlank() && !it.startsWith("directory-") }
+            .joinToString(" • ")
+            .ifBlank { "Tap to play" }
+    }
 
-    Card(
-        onClick = onPlay,
+    Surface(
         shape = StudioRadii.cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource, enabled = true)
+            .clip(StudioRadii.cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClickLabel = "Play ${station.title}",
+                onClick = onPlay
+            )
     ) {
         Row(
             modifier = Modifier
@@ -462,30 +512,15 @@ private fun PinnedLibraryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (station.artworkUrl.isNotBlank()) {
-                AsyncImage(
-                    model = station.artworkUrl,
-                    contentDescription = "${station.title} artwork",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(StudioRadii.thumbnailShape)
-                )
-            } else {
-                Surface(
-                    shape = StudioRadii.thumbnailShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Radio,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
+            StudioStationArtwork(
+                artworkUrl = station.artworkUrl,
+                contentDescription = null,
+                size = 48.dp,
+                shape = StudioRadii.thumbnailShape,
+                placeholderIcon = StudioIcons.Radio,
+                placeholderContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                placeholderIconTint = MaterialTheme.colorScheme.onPrimaryContainer
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -494,13 +529,9 @@ private fun PinnedLibraryCard(
                     text = station.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                val meta = listOf(station.region, station.language, station.genre)
-                    .filter { it.isNotBlank() && !it.startsWith("directory-") }
-                    .joinToString(" • ")
-                    .ifBlank { "Tap to play" }
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.bodySmall,
@@ -514,7 +545,7 @@ private fun PinnedLibraryCard(
                 modifier = Modifier.size(StudioSpacing.minTouchTarget)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Star,
+                    imageVector = StudioIcons.Star,
                     contentDescription = "Remove ${station.title} from favourites",
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -525,7 +556,7 @@ private fun PinnedLibraryCard(
                     modifier = Modifier.size(StudioSpacing.minTouchTarget)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreVert,
+                        imageVector = StudioIcons.MoreVert,
                         contentDescription = "Manage ${station.title}"
                     )
                 }
@@ -535,7 +566,7 @@ private fun PinnedLibraryCard(
                 ) {
                     DropdownMenuItem(
                         text = { Text("Edit details") },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        leadingIcon = { Icon(StudioIcons.Edit, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             onEdit()
@@ -543,7 +574,7 @@ private fun PinnedLibraryCard(
                     )
                     DropdownMenuItem(
                         text = { Text("Remove from favourites") },
-                        leadingIcon = { Icon(Icons.Rounded.StarBorder, contentDescription = null) },
+                        leadingIcon = { Icon(StudioIcons.StarBorder, contentDescription = null) },
                         onClick = {
                             menuOpen = false
                             onRemove()
@@ -560,14 +591,27 @@ private fun RecentStationCard(
     station: NativeStreamStation,
     onPlay: () -> Unit
 ) {
-    Card(
-        onClick = onPlay,
+    val interactionSource = remember { MutableInteractionSource() }
+    val meta = remember(station.region, station.language) {
+        listOf(station.region, station.language)
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+            .ifBlank { "Recently played" }
+    }
+
+    Surface(
         shape = StudioRadii.cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource, enabled = true)
+            .clip(StudioRadii.cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClickLabel = "Play ${station.title}",
+                onClick = onPlay
+            )
     ) {
         Row(
             modifier = Modifier
@@ -576,30 +620,15 @@ private fun RecentStationCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (station.artworkUrl.isNotBlank()) {
-                AsyncImage(
-                    model = station.artworkUrl,
-                    contentDescription = "${station.title} artwork",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(StudioRadii.thumbnailShape)
-                )
-            } else {
-                Surface(
-                    shape = StudioRadii.thumbnailShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
+            StudioStationArtwork(
+                artworkUrl = station.artworkUrl,
+                contentDescription = null,
+                size = 44.dp,
+                shape = StudioRadii.thumbnailShape,
+                placeholderIcon = StudioIcons.History,
+                placeholderContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                placeholderIconTint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -608,13 +637,9 @@ private fun RecentStationCard(
                     text = station.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                val meta = listOf(station.region, station.language)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" • ")
-                    .ifBlank { "Recently played" }
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.bodySmall,
@@ -624,8 +649,8 @@ private fun RecentStationCard(
                 )
             }
             Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = "Play ${station.title}",
+                imageVector = StudioIcons.PlayArrow,
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
             )
         }
@@ -638,16 +663,29 @@ private fun SavedDirectoryCard(
     onOpen: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val displayHost = remember(item.url) {
+        item.url.removePrefix("https://").removePrefix("http://")
+    }
+
     Surface(
         shape = StudioRadii.cardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(interactionSource, enabled = true)
+            .clip(StudioRadii.cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClickLabel = "Open ${item.title}",
+                onClick = onOpen
+            )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -658,28 +696,25 @@ private fun SavedDirectoryCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Language,
+                        imageVector = StudioIcons.Language,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
             }
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onOpen)
-                    .padding(vertical = 6.dp),
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = item.url.removePrefix("https://").removePrefix("http://"),
+                    text = displayHost,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -691,7 +726,7 @@ private fun SavedDirectoryCard(
                 modifier = Modifier.size(StudioSpacing.minTouchTarget)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                    imageVector = StudioIcons.DeleteOutline,
                     contentDescription = "Remove ${item.title}",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -10,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import java.util.concurrent.Executors
 import javax.crypto.Cipher
@@ -24,6 +25,7 @@ import javax.crypto.spec.SecretKeySpec
  * (name, artwork, station page URL) from the rendered DOM, and [parseListing]
  * turns that JSON into [WebStation] rows for the native Compose grid.
  */
+@Immutable
 data class WebStation(
     val title: String,
     val pageUrl: String,
@@ -77,8 +79,11 @@ object WebCatalog {
         "if(art&&!prev.i)prev.i=art;" +
         "byUrl[u]=prev;}return Object.keys(byUrl).map(function(k){return byUrl[k]}).filter(function(x){return !!x.t});}" +
         "function scan(){collect().forEach(function(x){var prev=collected[x.u];if(!prev){collected[x.u]=x;}else{if(!prev.t&&x.t)prev.t=x.t;if(!prev.i&&x.i)prev.i=x.i;}});}" +
-        "function send(){if(sent)return;scan();sent=true;var out=Object.keys(collected).map(function(k){return collected[k]}).filter(function(x){return !!x.t});AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(out),reqId);}" +
-        "scan();setTimeout(scan,1200);setTimeout(scan,3000);setTimeout(send,5000);" +
+        "function countStations(){var n=0;var keys=Object.keys(collected);for(var j=0;j<keys.length;j++){if(collected[keys[j]].t)n++;}return n;}" +
+        "var poll=null;" +
+        "function send(){if(sent)return;if(poll){clearInterval(poll);poll=null;}scan();sent=true;var out=Object.keys(collected).map(function(k){return collected[k]}).filter(function(x){return !!x.t});AndroidCatalog.onListing(location.href,document.title||'',JSON.stringify(out),reqId);}" +
+        "scan();var lastCount=countStations(),stableMs=0,elapsedMs=0;" +
+        "poll=setInterval(function(){if(sent){clearInterval(poll);poll=null;return;}elapsedMs+=400;scan();var count=countStations();if(count>0&&count===lastCount){stableMs+=400;if(stableMs>=1200){send();return;}}else{lastCount=count;stableMs=0;}if(elapsedMs>=5000){send();}},400);" +
         "})()"
 
     private fun buildStationScript(requestId: Long): String =
@@ -87,14 +92,25 @@ object WebCatalog {
         "var direct=[],embeds=[],seen={};" +
         "function add(v,list){if(!v)return;try{var u=new URL(v,document.baseURI||location.href).href.split('#')[0];if(!/^https?:/i.test(u)||u===location.href.split('#')[0]||seen[u])return;seen[u]=1;list.push(u)}catch(e){}}" +
         "function isMedia(u){try{var p=new URL(u,document.baseURI||location.href),path=p.pathname.toLowerCase(),q=p.search.toLowerCase();return /\\.(mp3|aac|m3u8|m3u|pls|ogg|opus|wav|mpd)(\\?|$)/i.test(path+q)||/\\/(stream|audio|listen|live|broadcast|hls|playlist|manifest)(\\/|\\.|$)/i.test(path)||/(icecast|shoutcast)/i.test(p.host+path)||/[?&](mount|stream|channel|radio)=/i.test(q);}catch(e){return false;}}" +
-        "function scanDom(){document.querySelectorAll('audio,video').forEach(function(e){add(e.currentSrc||e.src||e.getAttribute('data-src'),direct);});" +
+        "function scanPlayerJs(){document.querySelectorAll('script').forEach(function(s){var t=s.textContent||'';if(!t)return;" +
+        "var ld=t.match(/\"contentUrl\"\\s*:\\s*\"([^\"]+)\"/i);if(ld&&ld[1])add(ld[1],direct);" +
+        "var m=t.match(/Playerjs\\s*\\(\\s*\\{[\\s\\S]*?file\\s*:\\s*(['\"])([\\s\\S]*?)\\1/i);if(m&&m[2]){m[2].split(/\\s+or\\s+|[,|]/i).forEach(function(part){add(part.trim(),direct);});}});}" +
+        "function scanDom(){scanPlayerJs();document.querySelectorAll('audio,video').forEach(function(e){add(e.currentSrc||e.src||e.getAttribute('data-src'),direct);});" +
         "document.querySelectorAll('audio source,video source,source').forEach(function(e){add(e.src||e.getAttribute('src')||e.getAttribute('data-src'),direct);});" +
         "document.querySelectorAll('iframe[src]').forEach(function(e){var u=e.src||e.getAttribute('src')||'';if(isMedia(u))add(u,direct);else add(u,embeds);});}" +
-        "scanDom();var attempts=0;var timer=setInterval(function(){attempts++;scanDom();var p=payload();if((p.json&&p.json.trim().length>2&&p.timestamp)||attempts>=12){clearInterval(timer);AndroidCatalog.onStationPage(p.json,p.timestamp,location.href,JSON.stringify({direct:direct,embeds:embeds}),reqId);}},2000);" +
+        "scanDom();var hasEncEl=!!document.getElementById('radio-streams-json');" +
+        "var attempts=0;var timer=setInterval(function(){attempts++;scanDom();var p=payload();" +
+        "var encReady=p.json&&p.json.trim().length>2&&p.timestamp;" +
+        "var directReady=!hasEncEl&&direct.length>0&&attempts>=1;" +
+        "if(encReady||directReady||attempts>=12){clearInterval(timer);AndroidCatalog.onStationPage(p.json,p.timestamp,location.href,JSON.stringify({direct:direct,embeds:embeds}),reqId);}},1200);" +
         "})()"
 
     private val MAIN: Handler by lazy { Handler(Looper.getMainLooper()) }
-    private val background by lazy { Executors.newSingleThreadExecutor() }
+    private val background by lazy {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "web-catalog-worker").apply { isDaemon = true }
+        }
+    }
 
     /** The bridge attached to each hidden WebView (keyed by the view itself). */
     private val bridges = HashMap<WebView, CatalogBridge>()
@@ -353,19 +369,43 @@ object WebCatalog {
                 val streams = (decryptStreams(streamsJson, timestamp) + (0 until direct.length()).map { direct.optString(it) })
                     .filter { it.startsWith("https://") || it.startsWith("http://") }
                     .distinct()
+                    .sortedBy { if (it.contains("tamilfmradios.com", ignoreCase = true)) 1 else 0 }
                 val embed = (0 until embeds.length()).asSequence().map { embeds.optString(it) }
                     .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
-                android.util.Log.i("WebCatalog", "Resolved ${streams.size} stream candidate(s) for $url (req=$requestId); embeds=${embeds.length()}")
+                val station = pendingStation
+                val slugMismatchBlocked = station?.let { st ->
+                    val ref = (st.title + " " + st.pageUrl).lowercase()
+                    streams.filterNot { candidate ->
+                        val lower = candidate.lowercase()
+                        (lower.contains("clubfm") && !ref.contains("club")) ||
+                            (lower.contains("radiomango") && !ref.contains("mango")) ||
+                            (lower.contains("mirchi") && !ref.contains("mirchi"))
+                    }
+                } ?: streams
+                val effectiveStreams = if (slugMismatchBlocked.isNotEmpty() || streams.all {
+                        val ref = (station?.title.orEmpty() + " " + station?.pageUrl.orEmpty()).lowercase()
+                        val lower = it.lowercase()
+                        (lower.contains("clubfm") && !ref.contains("club")) ||
+                            (lower.contains("radiomango") && !ref.contains("mango")) ||
+                            (lower.contains("mirchi") && !ref.contains("mirchi"))
+                    }
+                ) {
+                    slugMismatchBlocked
+                } else {
+                    streams
+                }
+                android.util.Log.i("WebCatalog", "Resolved ${effectiveStreams.size} stream candidate(s) for $url (req=$requestId); embeds=${embeds.length()}")
                 MAIN.post {
                     if (stopped || requestId != stationRequestId) return@post
-                    val station = pendingStation
-                    if (station != null && sameUrl(url, pendingUrl.orEmpty())) {
-                        if (streams.isNotEmpty()) {
+                    cancelListingTimeout()
+                    val activeStation = pendingStation
+                    if (activeStation != null && sameUrl(url, pendingUrl.orEmpty())) {
+                        if (effectiveStreams.isNotEmpty()) {
                             pendingStation = null
                             pendingUrl = null
-                            onEvent(CatalogEvent.StreamReady(station, streams))
+                            onEvent(CatalogEvent.StreamReady(activeStation, effectiveStreams))
                         } else if (embed != null && visitedEmbeds.add(embed)) {
-                            onEvent(CatalogEvent.EmbeddedPage(station, embed))
+                            onEvent(CatalogEvent.EmbeddedPage(activeStation, embed))
                         } else {
                             pendingStation = null
                             pendingUrl = null
@@ -517,9 +557,11 @@ object WebCatalog {
         }
     }
 
-    /** Drops the bridge registration when the Activity destroys the WebView. */
+    /** Drops the bridge registration and halts pending work when the Activity destroys the WebView. */
     fun release(view: WebView) {
         bridges.remove(view)?.cancelPending()
+        runCatching { view.removeJavascriptInterface("AndroidCatalog") }
+        runCatching { view.stopLoading() }
     }
 
     /**

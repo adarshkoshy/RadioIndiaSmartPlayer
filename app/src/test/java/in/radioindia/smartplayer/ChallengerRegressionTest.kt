@@ -207,4 +207,28 @@ class ChallengerRegressionTest {
         assertTrue(onlineMuted.isVisible)
         assertEquals("Radio Mirchi 98.3 FM", onlineMuted.displayTitle)
     }
+
+    @Test
+    fun isAllowedOnlineRadioNavigation_enforcesStrictHostAllowlist() {
+        // Allowed hosts
+        assertTrue(isAllowedOnlineRadioNavigation("https://onlineradiofm.in/"))
+        assertTrue(isAllowedOnlineRadioNavigation("https://onlineradiofm.in/stations/mirchi"))
+        assertTrue(isAllowedOnlineRadioNavigation("https://www.onlineradiofm.in/kerala"))
+        assertTrue(isAllowedOnlineRadioNavigation("  HTTPS://WWW.ONLINERADIOFM.IN/stations?p=2  "))
+        assertTrue(isAllowedOnlineRadioNavigation("http://onlineradiofm.in/stations"))
+
+        // Blocked external, lookalike, subdomain, and non-HTTP schemes
+        assertFalse(isAllowedOnlineRadioNavigation("https://evil.com"))
+        assertFalse(isAllowedOnlineRadioNavigation("https://onlineradiofm.in.evil.com/stations"))
+        assertFalse(isAllowedOnlineRadioNavigation("https://notonlineradiofm.in/stations"))
+        assertFalse(isAllowedOnlineRadioNavigation("https://m.onlineradiofm.in/stations"))
+        assertFalse(isAllowedOnlineRadioNavigation("https://user@evil.com#@onlineradiofm.in"))
+        assertFalse(isAllowedOnlineRadioNavigation("javascript:alert(1)"))
+        assertFalse(isAllowedOnlineRadioNavigation("file:///etc/passwd"))
+        assertFalse(isAllowedOnlineRadioNavigation("about:blank"))
+        assertFalse(isAllowedOnlineRadioNavigation(""))
+        assertFalse(isAllowedOnlineRadioNavigation("   "))
+        assertFalse(isAllowedOnlineRadioNavigation(null))
+        assertFalse(isAllowedOnlineRadioNavigation("https://[invalid-host]/stations"))
+    }
 }

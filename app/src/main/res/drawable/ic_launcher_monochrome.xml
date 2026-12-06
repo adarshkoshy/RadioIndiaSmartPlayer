@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Antenna -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M34.5,27.5a3,3 0 1,0 0,6a3,3 0 1,0 0,-6z" />
+    <path
+        android:pathData="M36,31.5 L45,45"
+        android:strokeWidth="2.4"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round" />
+    <!-- Carrying handle -->
+    <path
+        android:pathData="M40,45 L40,40 C40,37.8 41.8,36 44,36 L64,36 C66.2,36 68,37.8 68,40 L68,45"
+        android:strokeWidth="2.8"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Radio body outline -->
+    <path
+        android:pathData="M34,45 L74,45 C77.3,45 80,47.7 80,51 L80,74 C80,77.3 77.3,80 74,80 L34,80 C30.7,80 28,77.3 28,74 L28,51 C28,47.7 30.7,45 34,45 Z"
+        android:strokeWidth="2.8"
+        android:strokeColor="#000000"
+        android:strokeLineJoin="round" />
+    <!-- Speaker grille -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M43,53.5a9.5,9.5 0 1,0 0,19a9.5,9.5 0 1,0 0,-19z" />
+    <!-- Tuning dial window -->
+    <path
+        android:pathData="M59,51 L73,51 C74.1,51 75,51.9 75,53 L75,58 C75,59.1 74.1,60 73,60 L59,60 C57.9,60 57,59.1 57,58 L57,53 C57,51.9 57.9,51 59,51 Z"
+        android:strokeWidth="2.2"
+        android:strokeColor="#000000" />
+    <path
+        android:pathData="M62,53 L62,58 M66,53 L66,58 M70,53 L70,58"
+        android:strokeWidth="1.6"
+        android:strokeColor="#000000"
+        android:strokeLineCap="round" />
+    <!-- Tuning knobs -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M61.5,65.5a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M70.5,65.5a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+</vector>

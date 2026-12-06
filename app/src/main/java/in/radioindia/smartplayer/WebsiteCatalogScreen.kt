@@ -1,9 +1,13 @@
 package `in`.radioindia.smartplayer
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,29 +16,21 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PublicOff
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -46,18 +42,34 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
+import `in`.radioindia.smartplayer.ui.LocalReducedMotion
+import `in`.radioindia.smartplayer.ui.StudioIcons
 import `in`.radioindia.smartplayer.ui.StudioRadii
 import `in`.radioindia.smartplayer.ui.StudioSpacing
+import `in`.radioindia.smartplayer.ui.pressScale
+import `in`.radioindia.smartplayer.ui.studioAnimateContentSize
+import `in`.radioindia.smartplayer.ui.studioImageOutlineColor
 import `in`.radioindia.smartplayer.ui.withTabularNumerals
 
 /**
@@ -103,6 +115,7 @@ fun WebsiteCatalogScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .imePadding()
             .padding(horizontal = StudioSpacing.screenHorizontal)
     ) {
         Spacer(Modifier.height(10.dp))
@@ -116,7 +129,7 @@ fun WebsiteCatalogScreen(
                     modifier = Modifier.size(StudioSpacing.minTouchTarget)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = StudioIcons.ArrowBack,
                         contentDescription = "Back"
                     )
                 }
@@ -134,8 +147,9 @@ fun WebsiteCatalogScreen(
                     text = pageTitle.ifBlank { "Live stations" },
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
                 )
             }
             Spacer(Modifier.width(8.dp))
@@ -156,7 +170,7 @@ fun WebsiteCatalogScreen(
                 modifier = Modifier.size(StudioSpacing.minTouchTarget)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Refresh,
+                    imageVector = StudioIcons.Refresh,
                     contentDescription = "Reload the station list"
                 )
             }
@@ -180,15 +194,16 @@ fun WebsiteCatalogScreen(
             value = query,
             onValueChange = onQuery,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Filter stations") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            label = { Text("Filter stations") },
+            placeholder = { Text("e.g. Mirchi or AIR") },
+            leadingIcon = { Icon(StudioIcons.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(
                         onClick = { onQuery("") },
                         modifier = Modifier.size(StudioSpacing.minTouchTarget)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear filter")
+                        Icon(StudioIcons.Close, contentDescription = "Clear filter")
                     }
                 }
             },
@@ -201,10 +216,11 @@ fun WebsiteCatalogScreen(
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item(key = "filter_all") {
+                item(key = "filter_all", contentType = "source_filter_chip") {
                     FilterChip(
                         selected = selectedSourceFilter.isBlank(),
                         onClick = { onSelectSourceFilter("") },
+                        modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget),
                         label = {
                             Text(
                                 text = "All (${stations.size})",
@@ -213,7 +229,11 @@ fun WebsiteCatalogScreen(
                         }
                     )
                 }
-                items(filterSourceIds, key = { "source_$it" }) { sourceId ->
+                items(
+                    items = filterSourceIds,
+                    key = { "source_$it" },
+                    contentType = { "source_filter_chip" }
+                ) { sourceId ->
                     val count = sourceCounts[sourceId] ?: 0
                     val label = SourceRegistry.displayLabel(sourceId, sources)
                     FilterChip(
@@ -221,6 +241,7 @@ fun WebsiteCatalogScreen(
                         onClick = {
                             onSelectSourceFilter(if (selectedSourceFilter == sourceId) "" else sourceId)
                         },
+                        modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget),
                         label = {
                             Text(
                                 text = "$label ($count)",
@@ -237,8 +258,10 @@ fun WebsiteCatalogScreen(
             Surface(
                 shape = StudioRadii.pillShape,
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .studioAnimateContentSize()
+                    .semantics { liveRegion = LiveRegionMode.Polite }
             ) {
                 Text(
                     text = statusMessage,
@@ -264,7 +287,10 @@ fun WebsiteCatalogScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(24.dp)
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp)
+                            .widthIn(max = StudioSpacing.maxReadableWidth)
                     ) {
                         Surface(
                             shape = StudioRadii.thumbnailShape,
@@ -273,7 +299,7 @@ fun WebsiteCatalogScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.PublicOff,
+                                    imageVector = StudioIcons.PublicOff,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -282,7 +308,8 @@ fun WebsiteCatalogScreen(
                         Text(
                             text = "No stations loaded",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
                         )
                         Text(
                             text = statusMessage.ifBlank {
@@ -292,9 +319,12 @@ fun WebsiteCatalogScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
-                        Button(onClick = onRefresh) {
+                        Button(
+                            onClick = onRefresh,
+                            modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.Refresh,
+                                imageVector = StudioIcons.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -315,7 +345,10 @@ fun WebsiteCatalogScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(24.dp)
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp)
+                            .widthIn(max = StudioSpacing.maxReadableWidth)
                     ) {
                         Surface(
                             shape = StudioRadii.thumbnailShape,
@@ -324,7 +357,7 @@ fun WebsiteCatalogScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.SearchOff,
+                                    imageVector = StudioIcons.SearchOff,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -333,7 +366,8 @@ fun WebsiteCatalogScreen(
                         Text(
                             text = "No matching stations",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
                         )
                         Text(
                             text = "Try a different station name or clear the active filters.",
@@ -345,7 +379,8 @@ fun WebsiteCatalogScreen(
                             onClick = {
                                 onQuery("")
                                 onSelectSourceFilter("")
-                            }
+                            },
+                            modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
                         ) {
                             Text("Clear filters")
                         }
@@ -357,11 +392,15 @@ fun WebsiteCatalogScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 152.dp),
                     modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 18.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(visible, key = { "${it.sourceId}:${it.pageUrl}" }) { station ->
+                    items(
+                        items = visible,
+                        key = { "${it.sourceId}:${it.pageUrl}" },
+                        contentType = { "web_station_card" }
+                    ) { station ->
                         StationGridCard(
                             station = station,
                             sourceBadgeLabel = SourceRegistry.displayLabel(station.sourceId, sources),
@@ -386,13 +425,24 @@ private fun StationGridCard(
     isFavorite: Boolean,
     onSaveFavorite: () -> Unit
 ) {
-    Card(
-        onClick = onPlay,
+    val interactionSource = remember { MutableInteractionSource() }
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val reducedMotion = LocalReducedMotion.current
+    val imageOutline = studioImageOutlineColor()
+
+    Surface(
         shape = StudioRadii.cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .pressScale(interactionSource, enabled = true)
+            .clip(StudioRadii.cardShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClickLabel = "Play ${station.title}",
+                onClick = onPlay
+            )
     ) {
         Column(
             modifier = Modifier
@@ -400,7 +450,7 @@ private fun StationGridCard(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
@@ -408,19 +458,35 @@ private fun StationGridCard(
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
-                if (station.artworkUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = station.artworkUrl,
-                        contentDescription = "${station.title} artwork",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
+                val targetPx = with(density) { maxWidth.roundToPx().coerceAtLeast(128) }
+                val request = remember(station.artworkUrl, targetPx, reducedMotion, context) {
+                    if (station.artworkUrl.isBlank()) null
+                    else ImageRequest.Builder(context)
+                        .data(station.artworkUrl)
+                        .size(targetPx)
+                        .crossfade(!reducedMotion)
+                        .build()
+                }
+                var imageLoaded by remember(request) { mutableStateOf(false) }
+                if (!imageLoaded) {
                     Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
+                        imageVector = StudioIcons.GraphicEq,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(40.dp)
+                    )
+                }
+                if (request != null) {
+                    AsyncImage(
+                        model = request,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onState = { state ->
+                            imageLoaded = state is AsyncImagePainter.State.Success
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .border(1.dp, imageOutline, StudioRadii.thumbnailShape)
                     )
                 }
                 if (resolving) {
@@ -471,7 +537,7 @@ private fun StationGridCard(
                     modifier = Modifier.size(StudioSpacing.minTouchTarget)
                 ) {
                     Icon(
-                        imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        imageVector = if (isFavorite) StudioIcons.Star else StudioIcons.StarBorder,
                         contentDescription = if (isFavorite) {
                             "Remove ${station.title} from favourites"
                         } else {
@@ -491,8 +557,8 @@ private fun StationGridCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Play ${station.title}",
+                            imageVector = StudioIcons.PlayArrow,
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )

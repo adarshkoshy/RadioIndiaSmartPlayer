@@ -1,11 +1,17 @@
 package `in`.radioindia.smartplayer.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,26 +24,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
@@ -70,20 +61,95 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
 import `in`.radioindia.smartplayer.EqualizerManager
 import `in`.radioindia.smartplayer.NowPlayingUiState
 import `in`.radioindia.smartplayer.PlaybackMode
 import `in`.radioindia.smartplayer.SourceRegistry
 import `in`.radioindia.smartplayer.WebSource
 import java.util.Locale
+
+/**
+ * Shared Coil-backed station artwork composable that decodes at the exact target
+ * pixel size, respects [LocalReducedMotion] crossfade, and adds a 1dp neutral
+ * translucent edge outline around loaded photos/logos.
+ */
+@Composable
+fun StudioStationArtwork(
+    artworkUrl: String,
+    contentDescription: String?,
+    size: Dp,
+    shape: Shape = StudioRadii.thumbnailShape,
+    placeholderIcon: ImageVector = StudioIcons.Radio,
+    placeholderContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    placeholderIconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    iconSize: Dp = 24.dp,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val reducedMotion = LocalReducedMotion.current
+    val px = with(density) { size.roundToPx().coerceAtLeast(1) }
+    val imageOutline = studioImageOutlineColor()
+    val request = remember(artworkUrl, px, reducedMotion, context) {
+        if (artworkUrl.isBlank()) null
+        else ImageRequest.Builder(context)
+            .data(artworkUrl)
+            .size(px)
+            .crossfade(!reducedMotion)
+            .build()
+    }
+    var imageLoaded by remember(request) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(placeholderContainerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!imageLoaded) {
+            Icon(
+                imageVector = placeholderIcon,
+                contentDescription = null,
+                tint = placeholderIconTint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+        if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                onState = { state ->
+                    imageLoaded = state is AsyncImagePainter.State.Success
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(1.dp, imageOutline, shape)
+            )
+        }
+    }
+}
 
 @Composable
 fun NowPlayingBar(
@@ -101,6 +167,10 @@ fun NowPlayingBar(
     val title = resolvedStationTitle(state)
     val signalColor = signalDotColor(state)
     val statusText = compactStatusLabel(state)
+    val signalPulseActive = state.isPlaying && !state.streamFailed && !state.isResolving && !state.isBuffering
+    val signalAlpha = rememberLiveSignalAlpha(signalPulseActive)
+    val rowInteraction = remember { MutableInteractionSource() }
+    val canSkip = hasFavorites || state.canSkipFavorites
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -115,16 +185,23 @@ fun NowPlayingBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 72.dp)
-                    .clickable(onClick = onOpenPlayer)
+                    .pressScale(rowInteraction, enabled = true)
+                    .clickable(
+                        interactionSource = rowInteraction,
+                        indication = LocalIndication.current,
+                        onClickLabel = "Open expanded player",
+                        onClick = onOpenPlayer
+                    )
                     .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                StationArtwork(
+                StudioStationArtwork(
                     artworkUrl = state.artworkUrl,
-                    stationTitle = title,
+                    contentDescription = null,
                     size = 48.dp,
-                    iconSize = 24.dp,
-                    modifier = Modifier.clip(StudioRadii.thumbnailShape)
+                    shape = StudioRadii.thumbnailShape,
+                    placeholderIcon = StudioIcons.GraphicEq,
+                    iconSize = 24.dp
                 )
 
                 Spacer(Modifier.width(12.dp))
@@ -141,12 +218,14 @@ fun NowPlayingBar(
                         overflow = TextOverflow.Ellipsis
                     )
                     Row(
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
+                                .graphicsLayer { alpha = signalAlpha }
                                 .clip(CircleShape)
                                 .background(signalColor)
                         )
@@ -164,22 +243,22 @@ fun NowPlayingBar(
 
                 IconButton(
                     onClick = onPreviousFavorite,
-                    enabled = hasFavorites,
+                    enabled = canSkip,
                     modifier = Modifier.size(StudioSpacing.minTouchTarget)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
+                        imageVector = StudioIcons.SkipPrevious,
                         contentDescription = "Previous favourite station"
                     )
                 }
 
                 Box(
-                    modifier = Modifier.size(StudioSpacing.minTouchTarget),
+                    modifier = Modifier.size(52.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (state.isBuffering && !state.isResolving) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(52.dp),
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -187,7 +266,7 @@ fun NowPlayingBar(
                     PrimaryPlaybackButton(
                         state = state,
                         onPrimaryAction = onPrimaryAction,
-                        buttonSize = 44.dp,
+                        buttonSize = StudioSpacing.minTouchTarget,
                         iconSize = 24.dp
                     )
                 }
@@ -198,7 +277,7 @@ fun NowPlayingBar(
                         modifier = Modifier.size(StudioSpacing.minTouchTarget)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.MoreVert,
+                            imageVector = StudioIcons.MoreVert,
                             contentDescription = "More playback actions"
                         )
                     }
@@ -210,7 +289,7 @@ fun NowPlayingBar(
                             DropdownMenuItem(
                                 text = { Text("Equalizer") },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.Tune, contentDescription = null)
+                                    Icon(StudioIcons.Tune, contentDescription = null)
                                 },
                                 onClick = {
                                     showPlayerActions = false
@@ -222,7 +301,7 @@ fun NowPlayingBar(
                                     Text(if (state.sleepTimerActive) "Sleep timer active" else "Sleep timer")
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.Bedtime, contentDescription = null)
+                                    Icon(StudioIcons.Bedtime, contentDescription = null)
                                 },
                                 onClick = {
                                     showPlayerActions = false
@@ -233,7 +312,7 @@ fun NowPlayingBar(
                         DropdownMenuItem(
                             text = { Text("Stop playback") },
                             leadingIcon = {
-                                Icon(Icons.Rounded.Stop, contentDescription = null)
+                                Icon(StudioIcons.Stop, contentDescription = null)
                             },
                             onClick = {
                                 showPlayerActions = false
@@ -247,7 +326,7 @@ fun NowPlayingBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExpandedPlayerSheet(
     state: NowPlayingUiState,
@@ -264,6 +343,9 @@ fun ExpandedPlayerSheet(
     val title = resolvedStationTitle(state)
     val signalColor = signalDotColor(state)
     val statusText = expandedStatusLabel(state)
+    val signalPulseActive = state.isPlaying && !state.streamFailed && !state.isResolving && !state.isBuffering
+    val signalAlpha = rememberLiveSignalAlpha(signalPulseActive)
+    val canSkip = hasFavorites || state.canSkipFavorites
     val sourceModeLabel = when {
         state.isResolving -> "Connecting"
         state.mode == PlaybackMode.ONLINE_RADIO_FM -> "OnlineRadioFM"
@@ -300,7 +382,8 @@ fun ExpandedPlayerSheet(
                     Text(
                         text = "Now playing",
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Surface(
                         shape = StudioRadii.pillShape,
@@ -319,7 +402,7 @@ fun ExpandedPlayerSheet(
                     modifier = Modifier.size(StudioSpacing.minTouchTarget)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        imageVector = StudioIcons.KeyboardArrowDown,
                         contentDescription = "Collapse player"
                     )
                 }
@@ -327,36 +410,36 @@ fun ExpandedPlayerSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            StationArtwork(
+            StudioStationArtwork(
                 artworkUrl = state.artworkUrl,
-                stationTitle = title,
+                contentDescription = null,
                 size = 216.dp,
+                shape = StudioRadii.cardShape,
+                placeholderIcon = StudioIcons.GraphicEq,
                 iconSize = 80.dp,
-                modifier = Modifier
-                    .sizeIn(maxWidth = 216.dp, maxHeight = 216.dp)
-                    .clip(RoundedCornerShape(StudioRadii.sheet))
+                modifier = Modifier.sizeIn(maxWidth = 216.dp, maxHeight = 216.dp)
             )
 
             Spacer(Modifier.height(20.dp))
 
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
             )
 
             if (hasDistinctTrackTitle) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = state.liveTrackTitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                 )
             }
 
@@ -364,7 +447,8 @@ fun ExpandedPlayerSheet(
 
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -374,6 +458,7 @@ fun ExpandedPlayerSheet(
                     Box(
                         modifier = Modifier
                             .size(8.dp)
+                            .graphicsLayer { alpha = signalAlpha }
                             .clip(CircleShape)
                             .background(signalColor)
                     )
@@ -381,18 +466,22 @@ fun ExpandedPlayerSheet(
                         text = statusText,
                         style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            if (state.playbackMessage.isNotBlank() &&
-                !state.playbackMessage.equals(statusText, ignoreCase = true)
-            ) {
+            val detailMessage = when {
+                state.streamFailed && state.errorDetail.isNotBlank() -> state.errorDetail
+                state.playbackMessage.isNotBlank() &&
+                    !state.playbackMessage.equals(statusText, ignoreCase = true) -> state.playbackMessage
+                else -> ""
+            }
+            if (detailMessage.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = state.playbackMessage,
+                    text = detailMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (state.streamFailed) {
                         MaterialTheme.colorScheme.error
@@ -400,8 +489,9 @@ fun ExpandedPlayerSheet(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                 )
             }
 
@@ -414,11 +504,11 @@ fun ExpandedPlayerSheet(
             ) {
                 IconButton(
                     onClick = onPreviousFavorite,
-                    enabled = hasFavorites,
+                    enabled = canSkip,
                     modifier = Modifier.size(56.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
+                        imageVector = StudioIcons.SkipPrevious,
                         contentDescription = "Previous favourite station",
                         modifier = Modifier.size(32.dp)
                     )
@@ -445,11 +535,11 @@ fun ExpandedPlayerSheet(
 
                 IconButton(
                     onClick = onNextFavorite,
-                    enabled = hasFavorites,
+                    enabled = canSkip,
                     modifier = Modifier.size(56.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipNext,
+                        imageVector = StudioIcons.SkipNext,
                         contentDescription = "Next favourite station",
                         modifier = Modifier.size(32.dp)
                     )
@@ -461,10 +551,12 @@ fun ExpandedPlayerSheet(
             if (state.mode == PlaybackMode.ONLINE_RADIO_FM) {
                 FilledTonalButton(
                     onClick = onStopPlayback,
-                    modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget),
+                    modifier = Modifier
+                        .heightIn(min = StudioSpacing.minTouchTarget)
+                        .pressScale(),
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
                 ) {
-                    Icon(Icons.Rounded.Stop, contentDescription = null)
+                    Icon(StudioIcons.Stop, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Stop playback")
                 }
@@ -473,31 +565,34 @@ fun ExpandedPlayerSheet(
                     text = "Audio is managed directly by the OnlineRadioFM web player. Native equalizer and sleep timer apply to direct streams.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                 )
             } else {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    maxItemsInEachRow = 3
                 ) {
                     SheetUtilityButton(
-                        icon = Icons.Rounded.Tune,
+                        icon = StudioIcons.Tune,
                         label = "Equalizer",
                         onClick = onOpenEqualizer,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.widthIn(min = 96.dp)
                     )
                     SheetUtilityButton(
-                        icon = Icons.Rounded.Bedtime,
+                        icon = StudioIcons.Bedtime,
                         label = if (state.sleepTimerActive) "Timer on" else "Sleep timer",
                         highlighted = state.sleepTimerActive,
                         onClick = onOpenSleepTimer,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.widthIn(min = 96.dp)
                     )
                     SheetUtilityButton(
-                        icon = Icons.Rounded.Stop,
+                        icon = StudioIcons.Stop,
                         label = "Stop",
                         onClick = onStopPlayback,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.widthIn(min = 96.dp)
                     )
                 }
             }
@@ -505,7 +600,7 @@ fun ExpandedPlayerSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EqualizerDialog(
     enabled: Boolean,
@@ -524,11 +619,13 @@ fun EqualizerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = StudioRadii.cardShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Equalizer",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() }
             )
         },
         text = {
@@ -536,16 +633,23 @@ fun EqualizerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .studioAnimateContentSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = StudioRadii.cardShape,
+                    shape = StudioRadii.innerBlockShape,
                     color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = StudioSpacing.minTouchTarget)
+                            .toggleable(
+                                value = enabled,
+                                role = Role.Switch,
+                                onValueChange = onToggle
+                            )
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -565,13 +669,13 @@ fun EqualizerDialog(
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        Switch(checked = enabled, onCheckedChange = onToggle)
+                        Switch(checked = enabled, onCheckedChange = null)
                     }
                 }
 
                 if (!EqualizerManager.attached) {
                     Surface(
-                        shape = StudioRadii.cardShape,
+                        shape = StudioRadii.innerBlockShape,
                         color = MaterialTheme.colorScheme.surfaceContainerLow
                     ) {
                         Text(
@@ -582,27 +686,47 @@ fun EqualizerDialog(
                         )
                     }
                 } else {
-                    Text(
-                        text = "Presets",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        FilterChip(
-                            selected = presetIndex == -1,
-                            onClick = { },
-                            label = { Text("Custom") }
+                        Text(
+                            text = "Presets",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                                .semantics { heading() }
                         )
+                        if (presetIndex == -1) {
+                            Surface(
+                                shape = StudioRadii.pillShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary)
+                            ) {
+                                Text(
+                                    text = "Custom curve",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         EqualizerManager.presetNames.forEachIndexed { index, name ->
                             FilterChip(
                                 selected = presetIndex == index,
                                 onClick = { onSelectPreset(index) },
-                                label = { Text(name) }
+                                label = { Text(name) },
+                                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
                             )
                         }
                     }
@@ -612,7 +736,8 @@ fun EqualizerDialog(
                     Text(
                         text = "Frequency bands",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                     val minRange = EqualizerManager.levelRange.first.toFloat()
                     val maxRange = EqualizerManager.levelRange.last.toFloat()
@@ -620,31 +745,14 @@ fun EqualizerDialog(
 
                     EqualizerManager.bandFrequencies.forEachIndexed { index, freq ->
                         val level = bandLevels.getOrNull(index) ?: 0
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = formatBandFrequency(freq),
-                                style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(64.dp)
-                            )
-                            Slider(
-                                value = level.toFloat().coerceIn(validRange.start, validRange.endInclusive),
-                                onValueChange = { onBandLevel(index, it.toInt()) },
-                                valueRange = validRange,
-                                enabled = enabled,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = formatBandLevel(level),
-                                style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.width(60.dp)
-                            )
-                        }
+                        EqualizerSliderRow(
+                            label = formatBandFrequency(freq),
+                            valueLabel = formatBandLevel(level),
+                            value = level.toFloat().coerceIn(validRange.start, validRange.endInclusive),
+                            valueRange = validRange,
+                            enabled = enabled,
+                            onValueChange = { onBandLevel(index, it.toInt()) }
+                        )
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -652,89 +760,89 @@ fun EqualizerDialog(
                     Text(
                         text = "Sound boost",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Bass",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(64.dp)
-                        )
-                        Slider(
-                            value = bassBoost.coerceIn(0, 1000) / 1000f,
-                            onValueChange = { onBassBoost((it * 1000).toInt()) },
-                            valueRange = 0f..1f,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "${bassBoost.coerceIn(0, 1000) / 10}%",
-                            style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(60.dp)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Width",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(64.dp)
-                        )
-                        Slider(
-                            value = stereoWidth.coerceIn(0, 1000) / 1000f,
-                            onValueChange = { onStereoWidth((it * 1000).toInt()) },
-                            valueRange = 0f..1f,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "${stereoWidth.coerceIn(0, 1000) / 10}%",
-                            style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(60.dp)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Gain",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(64.dp)
-                        )
-                        Slider(
-                            value = loudnessBoost.coerceIn(0, 1000) / 1000f,
-                            onValueChange = { onLoudnessBoost((it * 1000).toInt()) },
-                            valueRange = 0f..1f,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = formatGainMilliBels(loudnessBoost.coerceIn(0, 1000)),
-                            style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(60.dp)
-                        )
-                    }
+                    EqualizerSliderRow(
+                        label = "Bass",
+                        valueLabel = "${bassBoost.coerceIn(0, 1000) / 10}%",
+                        value = bassBoost.coerceIn(0, 1000) / 1000f,
+                        valueRange = 0f..1f,
+                        enabled = true,
+                        onValueChange = { onBassBoost((it * 1000).toInt()) }
+                    )
+                    EqualizerSliderRow(
+                        label = "Width",
+                        valueLabel = "${stereoWidth.coerceIn(0, 1000) / 10}%",
+                        value = stereoWidth.coerceIn(0, 1000) / 1000f,
+                        valueRange = 0f..1f,
+                        enabled = true,
+                        onValueChange = { onStereoWidth((it * 1000).toInt()) }
+                    )
+                    EqualizerSliderRow(
+                        label = "Gain",
+                        valueLabel = formatGainMilliBels(loudnessBoost.coerceIn(0, 1000)),
+                        value = loudnessBoost.coerceIn(0, 1000) / 1000f,
+                        valueRange = 0f..1f,
+                        enabled = true,
+                        onValueChange = { onLoudnessBoost((it * 1000).toInt()) }
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+            ) {
                 Text("Done")
             }
         }
     )
+}
+
+@Composable
+private fun EqualizerSliderRow(
+    label: String,
+    valueLabel: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = valueLabel,
+                style = MaterialTheme.typography.labelMedium.withTabularNumerals(),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueLabel
+                }
+        )
+    }
 }
 
 @Composable
@@ -746,11 +854,13 @@ fun SleepTimerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = StudioRadii.cardShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Sleep timer",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() }
             )
         },
         text = {
@@ -795,14 +905,18 @@ fun SleepTimerDialog(
                     onClick = {
                         onCancelSleepTimer()
                         onDismiss()
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
                 ) {
                     Text("Cancel timer", color = MaterialTheme.colorScheme.error)
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+            ) {
                 Text("Close")
             }
         }
@@ -822,11 +936,13 @@ fun DirectorySourcesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = StudioRadii.cardShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Directory sources",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() }
             )
         },
         text = {
@@ -846,41 +962,37 @@ fun DirectorySourcesDialog(
                 sources.forEach { source ->
                     val isLastEnabled = source.enabled && enabledCount <= 1
                     Surface(
-                        shape = StudioRadii.cardShape,
+                        shape = StudioRadii.innerBlockShape,
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .clickable(enabled = !isLastEnabled) {
-                                    val nextEnabled = !source.enabled
-                                    if (!nextEnabled && enabledCount <= 1) return@clickable
-                                    onSaveSources(
-                                        sources.map {
-                                            if (it.id == source.id) it.copy(enabled = nextEnabled) else it
-                                        }
-                                    )
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .heightIn(min = StudioSpacing.minTouchTarget)
+                                .toggleable(
+                                    value = source.enabled,
+                                    enabled = !isLastEnabled,
+                                    role = Role.Checkbox,
+                                    onValueChange = { nextEnabled ->
+                                        if (!nextEnabled && enabledCount <= 1) return@toggleable
+                                        onSaveSources(
+                                            sources.map {
+                                                if (it.id == source.id) it.copy(enabled = nextEnabled) else it
+                                            }
+                                        )
+                                    }
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Checkbox(
                                 checked = source.enabled,
                                 enabled = !isLastEnabled,
-                                onCheckedChange = { checked ->
-                                    if (!checked && enabledCount <= 1) return@Checkbox
-                                    onSaveSources(
-                                        sources.map {
-                                            if (it.id == source.id) it.copy(enabled = checked) else it
-                                        }
-                                    )
-                                }
+                                onCheckedChange = null
                             )
                             Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp),
+                                modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Row(
@@ -892,7 +1004,8 @@ fun DirectorySourcesDialog(
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     if (isLastEnabled) {
                                         Text(
@@ -921,7 +1034,7 @@ fun DirectorySourcesDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Public,
+                        imageVector = StudioIcons.Public,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
@@ -929,7 +1042,8 @@ fun DirectorySourcesDialog(
                     Text(
                         text = "Add HTTPS directory",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                 }
 
@@ -942,6 +1056,7 @@ fun DirectorySourcesDialog(
                     label = { Text("Source name") },
                     placeholder = { Text("Optional display label") },
                     singleLine = true,
+                    shape = StudioRadii.pillShape,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -954,10 +1069,18 @@ fun DirectorySourcesDialog(
                     label = { Text("HTTPS website URL") },
                     placeholder = { Text("https://example.com") },
                     isError = customError.isNotBlank(),
-                    supportingText = if (customError.isNotBlank()) {
-                        { Text(customError, color = MaterialTheme.colorScheme.error) }
-                    } else null,
+                    supportingText = {
+                        Text(
+                            text = customError.ifBlank { "Use a full https:// directory URL" },
+                            color = if (customError.isNotBlank()) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    },
                     singleLine = true,
+                    shape = StudioRadii.pillShape,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -977,14 +1100,17 @@ fun DirectorySourcesDialog(
                         .fillMaxWidth()
                         .heightIn(min = StudioSpacing.minTouchTarget)
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Icon(StudioIcons.Add, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Add source")
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+            ) {
                 Text("Done")
             }
         }
@@ -998,6 +1124,8 @@ private fun PrimaryPlaybackButton(
     buttonSize: Dp,
     iconSize: Dp
 ) {
+    val reducedMotion = LocalReducedMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
     val containerColor = when {
         state.streamFailed && state.mode != PlaybackMode.ONLINE_RADIO_FM ->
             MaterialTheme.colorScheme.errorContainer
@@ -1012,26 +1140,25 @@ private fun PrimaryPlaybackButton(
             MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onPrimary
     }
-    val icon: ImageVector = when {
-        state.mode == PlaybackMode.ONLINE_RADIO_FM && state.onlineRadioMuted -> Icons.AutoMirrored.Rounded.VolumeOff
-        state.mode == PlaybackMode.ONLINE_RADIO_FM -> Icons.AutoMirrored.Rounded.VolumeUp
-        state.streamFailed -> Icons.Rounded.Refresh
-        state.isPlaying -> Icons.Rounded.Pause
-        else -> Icons.Rounded.PlayArrow
-    }
-    val contentDescription = when {
-        state.isResolving -> "Connecting"
-        state.mode == PlaybackMode.ONLINE_RADIO_FM && state.onlineRadioMuted -> "Unmute OnlineRadioFM"
-        state.mode == PlaybackMode.ONLINE_RADIO_FM -> "Mute OnlineRadioFM"
-        state.streamFailed -> "Retry stream"
-        state.isPlaying -> "Pause"
-        else -> "Play"
+    val actionKey = when {
+        state.isResolving -> "resolving"
+        state.mode == PlaybackMode.ONLINE_RADIO_FM && state.onlineRadioMuted -> "unmute"
+        state.mode == PlaybackMode.ONLINE_RADIO_FM -> "mute"
+        state.streamFailed -> "retry"
+        state.isPlaying -> "pause"
+        else -> "play"
     }
 
     FilledIconButton(
         onClick = onPrimaryAction,
         enabled = !state.isResolving,
-        modifier = Modifier.size(buttonSize),
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .size(buttonSize)
+            .pressScale(interactionSource, enabled = !state.isResolving)
+            .semantics {
+                if (state.isResolving) contentDescription = "Connecting"
+            },
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = containerColor,
             contentColor = contentColor,
@@ -1046,42 +1173,31 @@ private fun PrimaryPlaybackButton(
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                modifier = Modifier.size(iconSize)
-            )
-        }
-    }
-}
-
-@Composable
-private fun StationArtwork(
-    artworkUrl: String,
-    stationTitle: String,
-    size: Dp,
-    iconSize: Dp,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.GraphicEq,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(iconSize)
-        )
-        if (artworkUrl.isNotBlank()) {
-            AsyncImage(
-                model = artworkUrl,
-                contentDescription = if (stationTitle.isNotBlank()) "$stationTitle artwork" else "Station artwork",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            AnimatedContent(
+                targetState = actionKey,
+                transitionSpec = { studioIconSwapTransform(reducedMotion) },
+                label = "primary_playback_icon"
+            ) { targetKey ->
+                val targetIcon = when (targetKey) {
+                    "unmute" -> StudioIcons.VolumeOff
+                    "mute" -> StudioIcons.VolumeUp
+                    "retry" -> StudioIcons.Refresh
+                    "pause" -> StudioIcons.Pause
+                    else -> StudioIcons.PlayArrow
+                }
+                val targetDescription = when (targetKey) {
+                    "unmute" -> "Unmute OnlineRadioFM"
+                    "mute" -> "Mute OnlineRadioFM"
+                    "retry" -> "Retry stream"
+                    "pause" -> "Pause"
+                    else -> "Play"
+                }
+                Icon(
+                    imageVector = targetIcon,
+                    contentDescription = targetDescription,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
         }
     }
 }
@@ -1094,12 +1210,19 @@ private fun SheetUtilityButton(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .heightIn(min = StudioSpacing.minTouchTarget)
-            .clip(StudioRadii.cardShape)
-            .clickable(onClick = onClick),
-        shape = StudioRadii.cardShape,
+            .pressScale(interactionSource, enabled = true)
+            .clip(StudioRadii.innerBlockShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        shape = StudioRadii.innerBlockShape,
         color = if (highlighted) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
@@ -1107,9 +1230,7 @@ private fun SheetUtilityButton(
         }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1131,7 +1252,8 @@ private fun SheetUtilityButton(
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },
-                maxLines = 1,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis
             )
         }

@@ -7,8 +7,10 @@ import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import java.util.Locale
@@ -32,7 +34,7 @@ object EqualizerManager {
     var attached by mutableStateOf(false)
 
     /** Number of equalizer bands exposed by the device (commonly 5). */
-    var bandCount by mutableStateOf(0)
+    var bandCount by mutableIntStateOf(0)
 
     /** Adjustable band level range in milli-bels (commonly -1500..1500). */
     var levelRange by mutableStateOf(0..0)
@@ -102,7 +104,7 @@ object EqualizerManager {
 
     /** Toggles the effect; the choice is remembered for the next session. */
     fun setEnabled(enabled: Boolean) {
-        prefs?.edit()?.putBoolean("eq_enabled", enabled)?.apply()
+        prefs?.edit { putBoolean("eq_enabled", enabled) }
         runCatching { equalizer?.enabled = enabled }
     }
 
@@ -111,7 +113,7 @@ object EqualizerManager {
      * empty list when no equalizer is attached yet.
      */
     fun setPreset(index: Int): List<Int> {
-        prefs?.edit()?.putInt("eq_preset", index)?.apply()
+        prefs?.edit { putInt("eq_preset", index) }
         val eq = equalizer ?: return emptyList()
         return try {
             eq.usePreset(index.toShort())
@@ -123,10 +125,10 @@ object EqualizerManager {
 
     /** Sets one band to a custom level (and leaves preset mode). */
     fun setBandLevel(band: Int, level: Int) {
-        prefs?.edit()
-            ?.putInt("eq_band_$band", level)
-            ?.putInt("eq_preset", -1)
-            ?.apply()
+        prefs?.edit {
+            putInt("eq_band_$band", level)
+            putInt("eq_preset", -1)
+        }
         val eq = equalizer ?: return
         runCatching {
             eq.setBandLevel(band.toShort(), level.coerceIn(levelRange).toShort())
@@ -164,7 +166,7 @@ object AudioEffectsManager {
 
     /** Bass boost strength 0..1000, persisted as fx_bass. */
     fun setBassStrength(strength: Int) {
-        prefs?.edit()?.putInt("fx_bass", strength)?.apply()
+        prefs?.edit { putInt("fx_bass", strength) }
         val bounded = strength.coerceIn(0, 1000)
         runCatching {
             bassBoost?.setStrength(bounded.toShort())
@@ -174,7 +176,7 @@ object AudioEffectsManager {
 
     /** Stereo widening strength 0..1000, persisted as fx_widen. */
     fun setStereoWidth(strength: Int) {
-        prefs?.edit()?.putInt("fx_widen", strength)?.apply()
+        prefs?.edit { putInt("fx_widen", strength) }
         val bounded = strength.coerceIn(0, 1000)
         runCatching {
             virtualizer?.setStrength(bounded.toShort())
@@ -187,7 +189,7 @@ object AudioEffectsManager {
      * fx_gain_mb. Useful for streams that broadcast at low volume.
      */
     fun setLoudnessBoost(milliBels: Int) {
-        prefs?.edit()?.putInt("fx_gain_mb", milliBels)?.apply()
+        prefs?.edit { putInt("fx_gain_mb", milliBels) }
         val bounded = milliBels.coerceIn(0, 1000)
         runCatching {
             loudness?.setTargetGain(bounded)
@@ -248,29 +250,65 @@ object PlaybackStats {
     /** e.g. "AAC • 44.1 kHz • 128 kbps • stereo", or null while unknown. */
     var streamInfo by mutableStateOf<String?>(null)
 
+    private var lastCodec: String? = null
+    private var lastSampleRate: Int = -1
+    private var lastBitrate: Int = -1
+    private var lastChannelCount: Int = -1
+
     @OptIn(UnstableApi::class)
     fun update(format: Format?) {
         if (format == null) {
-            streamInfo = null
+            lastCodec = null
+            lastSampleRate = -1
+            lastBitrate = -1
+            lastChannelCount = -1
+            if (streamInfo != null) {
+                streamInfo = null
+            }
             return
         }
+        val codec = format.codecs
+        val sampleRate = format.sampleRate
+        val bitrate = format.bitrate
+        val channelCount = format.channelCount
+        if (codec == lastCodec &&
+            sampleRate == lastSampleRate &&
+            bitrate == lastBitrate &&
+            channelCount == lastChannelCount
+        ) {
+            return
+        }
+        lastCodec = codec
+        lastSampleRate = sampleRate
+        lastBitrate = bitrate
+        lastChannelCount = channelCount
+
         val parts = mutableListOf<String>()
-        format.codecs?.let { parts += friendlyCodecName(it) }
-        if (format.sampleRate > 0) {
-            parts += String.format(Locale.US, "%.1f kHz", format.sampleRate / 1000f)
+        codec?.let { parts += friendlyCodecName(it) }
+        if (sampleRate > 0) {
+            parts += String.format(Locale.US, "%.1f kHz", sampleRate / 1000f)
         }
-        if (format.bitrate > 0) {
-            parts += "${(format.bitrate + 500) / 1000} kbps"
+        if (bitrate > 0) {
+            parts += "${(bitrate + 500) / 1000} kbps"
         }
-        when (format.channelCount) {
+        when (channelCount) {
             1 -> parts += "mono"
             2 -> parts += "stereo"
         }
-        streamInfo = parts.takeIf { it.isNotEmpty() }?.joinToString(" • ")
+        val nextInfo = parts.takeIf { it.isNotEmpty() }?.joinToString(" • ")
+        if (streamInfo != nextInfo) {
+            streamInfo = nextInfo
+        }
     }
 
     fun clear() {
-        streamInfo = null
+        lastCodec = null
+        lastSampleRate = -1
+        lastBitrate = -1
+        lastChannelCount = -1
+        if (streamInfo != null) {
+            streamInfo = null
+        }
     }
 
     /** Maps container codec identifiers onto friendly names. */

@@ -2,40 +2,30 @@ package `in`.radioindia.smartplayer
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.FilterAltOff
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -56,14 +46,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import `in`.radioindia.smartplayer.ui.StudioIcons
 import `in`.radioindia.smartplayer.ui.StudioRadii
 import `in`.radioindia.smartplayer.ui.StudioSpacing
+import `in`.radioindia.smartplayer.ui.StudioStationArtwork
+import `in`.radioindia.smartplayer.ui.pressScale
+import `in`.radioindia.smartplayer.ui.studioAnimateContentSize
 import `in`.radioindia.smartplayer.ui.withTabularNumerals
 
 /** Sort orders offered by the Discover catalogue. */
@@ -117,14 +112,18 @@ fun DiscoverScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
         contentPadding = PaddingValues(
-            horizontal = StudioSpacing.screenHorizontal,
-            vertical = 12.dp
+            start = StudioSpacing.screenHorizontal,
+            end = StudioSpacing.screenHorizontal,
+            top = 12.dp,
+            bottom = 24.dp
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item(key = "discover_header") {
+        item(key = "discover_header", contentType = "screen_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -133,12 +132,14 @@ fun DiscoverScreen(
                     Text(
                         text = "Discover stations",
                         style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Text(
                         text = "Search and manage your local station catalogue.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                     )
                 }
                 if (!selectionMode) {
@@ -147,20 +148,21 @@ fun DiscoverScreen(
             }
         }
 
-        item(key = "discover_search") {
+        item(key = "discover_search", contentType = "search_bar") {
             OutlinedTextField(
                 value = query,
                 onValueChange = onQuery,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search by station name") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                label = { Text("Search stations") },
+                placeholder = { Text("e.g. AIR Rainbow") },
+                leadingIcon = { Icon(StudioIcons.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(
                             onClick = { onQuery("") },
                             modifier = Modifier.size(StudioSpacing.minTouchTarget)
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            Icon(StudioIcons.Close, contentDescription = "Clear search")
                         }
                     }
                 },
@@ -169,8 +171,11 @@ fun DiscoverScreen(
             )
         }
 
-        item(key = "discover_filters") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item(key = "discover_filters", contentType = "filter_controls") {
+            Column(
+                modifier = Modifier.studioAnimateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 FilterChipRow(
                     label = "Region",
                     options = stationRegions,
@@ -196,9 +201,12 @@ fun DiscoverScreen(
                             .padding(top = 2.dp),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = clearAllFilters) {
+                        TextButton(
+                            onClick = clearAllFilters,
+                            modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.FilterAltOff,
+                                imageVector = StudioIcons.FilterAltOff,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -211,7 +219,7 @@ fun DiscoverScreen(
         }
 
         if (selectionMode) {
-            item(key = "selection_toolbar") {
+            item(key = "selection_toolbar", contentType = "selection_toolbar") {
                 SelectionToolbar(
                     selectedCount = selectedUrls.size,
                     onSelectAll = onSelectAll,
@@ -223,11 +231,10 @@ fun DiscoverScreen(
         }
 
         if (stations.isEmpty()) {
-            item(key = "discover_empty") {
+            item(key = "discover_empty", contentType = "empty_state") {
                 Surface(
                     shape = StudioRadii.cardShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
@@ -246,7 +253,7 @@ fun DiscoverScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Explore,
+                                    imageVector = StudioIcons.Explore,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -270,16 +277,23 @@ fun DiscoverScreen(
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.widthIn(max = StudioSpacing.maxReadableWidth)
                         )
                         if (filtersActive) {
-                            FilledTonalButton(onClick = clearAllFilters) {
+                            FilledTonalButton(
+                                onClick = clearAllFilters,
+                                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+                            ) {
                                 Text("Clear filters")
                             }
                         } else {
-                            Button(onClick = onImport) {
+                            Button(
+                                onClick = onImport,
+                                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Download,
+                                    imageVector = StudioIcons.Download,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -291,7 +305,7 @@ fun DiscoverScreen(
                 }
             }
         } else {
-            item(key = "discover_count_sort") {
+            item(key = "discover_count_sort", contentType = "sort_bar") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -317,7 +331,11 @@ fun DiscoverScreen(
                 }
             }
 
-            items(stations, key = { it.url }) { station ->
+            items(
+                items = stations,
+                key = { it.url },
+                contentType = { "discover_station" }
+            ) { station ->
                 DiscoverStationCard(
                     station = station,
                     selectionMode = selectionMode,
@@ -344,12 +362,12 @@ private fun CatalogueActionsMenu(
             onClick = { menuOpen = true },
             modifier = Modifier.size(StudioSpacing.minTouchTarget)
         ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "Catalogue actions")
+            Icon(StudioIcons.MoreVert, contentDescription = "Catalogue actions")
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
                 text = { Text("Import stations") },
-                leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                leadingIcon = { Icon(StudioIcons.Download, contentDescription = null) },
                 onClick = {
                     menuOpen = false
                     onImport()
@@ -357,7 +375,7 @@ private fun CatalogueActionsMenu(
             )
             DropdownMenuItem(
                 text = { Text("Export stations") },
-                leadingIcon = { Icon(Icons.Rounded.Upload, contentDescription = null) },
+                leadingIcon = { Icon(StudioIcons.Upload, contentDescription = null) },
                 onClick = {
                     menuOpen = false
                     onExport()
@@ -367,6 +385,7 @@ private fun CatalogueActionsMenu(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectionToolbar(
     selectedCount: Int,
@@ -378,29 +397,54 @@ private fun SelectionToolbar(
     Surface(
         shape = StudioRadii.cardShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .studioAnimateContentSize()
     ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = "$selectedCount selected",
                 style = MaterialTheme.typography.titleSmall.withTabularNumerals(),
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .padding(end = 8.dp)
             )
-            TextButton(onClick = onSelectAll) { Text("Select all") }
-            TextButton(onClick = onClearSelection) { Text("Clear") }
+            TextButton(
+                onClick = onSelectAll,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+            ) {
+                Text("Select all")
+            }
+            TextButton(
+                onClick = onClearSelection,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+            ) {
+                Text("Clear")
+            }
             IconButton(
                 onClick = onDeleteSelected,
                 enabled = selectedCount > 0,
                 modifier = Modifier.size(StudioSpacing.minTouchTarget)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Delete,
-                    contentDescription = "Delete $selectedCount selected stations",
-                    tint = MaterialTheme.colorScheme.error
+                    imageVector = StudioIcons.Delete,
+                    contentDescription = if (selectedCount == 1) {
+                        "Delete 1 selected station"
+                    } else {
+                        "Delete $selectedCount selected stations"
+                    },
+                    tint = if (selectedCount > 0) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.4f)
+                    }
                 )
             }
             IconButton(
@@ -408,7 +452,7 @@ private fun SelectionToolbar(
                 modifier = Modifier.size(StudioSpacing.minTouchTarget)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    imageVector = StudioIcons.Close,
                     contentDescription = "Leave selection mode",
                     tint = MaterialTheme.colorScheme.onSecondaryContainer
                 )
@@ -425,13 +469,14 @@ private fun SortChipRow(
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         discoverSortOrders.forEach { (label, value) ->
             FilterChip(
                 selected = sortOrder == value,
                 onClick = { onSortOrder(value) },
-                label = { Text(label) }
+                label = { Text(label) },
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
             )
         }
     }
@@ -449,29 +494,41 @@ private fun DiscoverStationCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
+    val interactionSource = remember { MutableInteractionSource() }
+    val meta = remember(station.region, station.language, station.genre) {
+        listOf(station.region, station.language, station.genre)
+            .filter { it.isNotBlank() && !it.startsWith("directory-") }
+            .joinToString(" • ")
+    }
+
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .pressScale(interactionSource, enabled = true)
+            .clip(StudioRadii.cardShape)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClickLabel = if (selectionMode) {
+                    if (selected) "Deselect ${station.title}" else "Select ${station.title}"
+                } else {
+                    "Play ${station.title}"
+                },
                 onClick = { if (selectionMode) onToggleSelected() else onPlay() },
+                onLongClickLabel = "Toggle selection for ${station.title}",
                 onLongClick = onToggleSelected
             ),
         shape = StudioRadii.cardShape,
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            }
-        ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.secondary
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = if (selected) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
+        } else {
+            null
+        }
     ) {
         Row(
             modifier = Modifier
@@ -479,31 +536,16 @@ private fun DiscoverStationCard(
                 .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (station.artworkUrl.isNotBlank()) {
-                AsyncImage(
-                    model = station.artworkUrl,
-                    contentDescription = "${station.title} artwork",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(StudioRadii.thumbnailShape)
-                )
-            } else {
-                Surface(
-                    shape = StudioRadii.thumbnailShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(52.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Radio,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                }
-            }
+            StudioStationArtwork(
+                artworkUrl = station.artworkUrl,
+                contentDescription = null,
+                size = 52.dp,
+                shape = StudioRadii.thumbnailShape,
+                placeholderIcon = StudioIcons.Radio,
+                placeholderContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                placeholderIconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                iconSize = 26.dp
+            )
             Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
@@ -513,12 +555,9 @@ private fun DiscoverStationCard(
                     text = station.title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                val meta = listOf(station.region, station.language, station.genre)
-                    .filter { it.isNotBlank() && !it.startsWith("directory-") }
-                    .joinToString(" • ")
                 if (meta.isNotBlank()) {
                     Text(
                         text = meta,
@@ -540,7 +579,15 @@ private fun DiscoverStationCard(
                 Checkbox(
                     checked = selected,
                     onCheckedChange = { onToggleSelected() },
-                    modifier = Modifier.size(StudioSpacing.minTouchTarget)
+                    modifier = Modifier
+                        .size(StudioSpacing.minTouchTarget)
+                        .semantics {
+                            contentDescription = if (selected) {
+                                "Deselect ${station.title}"
+                            } else {
+                                "Select ${station.title}"
+                            }
+                        }
                 )
             } else {
                 IconButton(
@@ -548,7 +595,7 @@ private fun DiscoverStationCard(
                     modifier = Modifier.size(StudioSpacing.minTouchTarget)
                 ) {
                     Icon(
-                        imageVector = if (station.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        imageVector = if (station.isFavorite) StudioIcons.Star else StudioIcons.StarBorder,
                         contentDescription = if (station.isFavorite) {
                             "Remove ${station.title} from favourites"
                         } else {
@@ -579,12 +626,12 @@ private fun StationMenu(
             onClick = { menuOpen = true },
             modifier = Modifier.size(StudioSpacing.minTouchTarget)
         ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "Manage station")
+            Icon(StudioIcons.MoreVert, contentDescription = "Manage station")
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
                 text = { Text("Play station") },
-                leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                leadingIcon = { Icon(StudioIcons.PlayArrow, contentDescription = null) },
                 onClick = {
                     menuOpen = false
                     onPlay()
@@ -592,7 +639,7 @@ private fun StationMenu(
             )
             DropdownMenuItem(
                 text = { Text("Edit details") },
-                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                leadingIcon = { Icon(StudioIcons.Edit, contentDescription = null) },
                 onClick = {
                     menuOpen = false
                     onEdit()
@@ -600,7 +647,7 @@ private fun StationMenu(
             )
             DropdownMenuItem(
                 text = { Text("Delete station") },
-                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                leadingIcon = { Icon(StudioIcons.Delete, contentDescription = null) },
                 onClick = {
                     menuOpen = false
                     onDelete()
@@ -622,25 +669,29 @@ private fun FilterChipRow(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(68.dp)
+            modifier = Modifier
+                .widthIn(min = 68.dp)
+                .padding(end = 8.dp)
         )
         Row(
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
                 selected = selected.isEmpty(),
                 onClick = { onSelect("") },
-                label = { Text("All") }
+                label = { Text("All") },
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
             )
             options.forEach { option ->
                 FilterChip(
                     selected = selected == option,
                     onClick = { onSelect(if (selected == option) "" else option) },
-                    label = { Text(option) }
+                    label = { Text(option) },
+                    modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
                 )
             }
         }

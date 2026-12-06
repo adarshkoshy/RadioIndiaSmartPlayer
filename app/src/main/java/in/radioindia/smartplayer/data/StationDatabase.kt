@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -12,8 +13,16 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "native_stations")
+@Entity(
+    tableName = "native_stations",
+    indices = [
+        Index(value = ["isFavorite", "title"], name = "idx_stations_fav_title"),
+        Index(value = ["lastPlayedAt"], name = "idx_stations_recent"),
+        Index(value = ["region", "language", "genre"], name = "idx_stations_filters")
+    ]
+)
 data class StationEntity(
     @PrimaryKey val url: String,
     val title: String,
@@ -22,27 +31,42 @@ data class StationEntity(
     val lastPlayedAt: Long = 0L,
     val region: String = "",
     val language: String = "",
-    val genre: String = ""
+    val genre: String = "",
+    val resolvedStreamUrl: String = ""
 )
 
+fun StationEntity.playableStreamUrl(): String = resolvedStreamUrl.trim().ifBlank { url }
+
 /**
- * The part of a station row Android Auto can play by itself: a real http(s) stream.
- * A directory page is HTML that only the phone WebView can turn into a stream URL, and a
- * non-http address is never audio, so those rows are left out of the car browse and search
- * pages. Filtering in SQL rather than in Kotlin is what keeps each LIMIT/OFFSET page
- * contiguous.
+ * The part of a station row Android Auto can play by itself: a real http(s) stream,
+ * or a resolved RadioIndia/RadiosIndia directory station with a cached http(s) stream URL.
+ * OnlineRadioFM directory pages (`directory-page:onlineradiofm`) stay strictly excluded.
+ * Filtering in SQL rather than in Kotlin is what keeps each LIMIT/OFFSET page contiguous.
  */
 private const val CAR_PLAYABLE =
-    "(url LIKE 'http://%' OR url LIKE 'https://%') " +
-        "AND genre NOT LIKE 'directory-page%' AND genre NOT LIKE 'directory:%'"
+    "(LOWER(url) LIKE 'http://%' OR LOWER(url) LIKE 'https://%') " +
+        "AND genre != 'directory-page:onlineradiofm' " +
+        "AND genre != 'directory:onlineradiofm' " +
+        "AND LOWER(url) NOT LIKE '%://onlineradiofm.in%' " +
+        "AND LOWER(url) NOT LIKE '%://%.onlineradiofm.in%' " +
+        "AND LOWER(resolvedStreamUrl) NOT LIKE '%://onlineradiofm.in%' " +
+        "AND LOWER(resolvedStreamUrl) NOT LIKE '%://%.onlineradiofm.in%' " +
+        "AND ((genre NOT LIKE 'directory-page%' AND genre NOT LIKE 'directory:%' AND LOWER(url) NOT LIKE '%.html%') " +
+        "OR (LOWER(resolvedStreamUrl) LIKE 'http://%' OR LOWER(resolvedStreamUrl) LIKE 'https://%'))"
 
 @Dao
 interface StationDao {
     @Query("SELECT * FROM native_stations WHERE isFavorite = 1 ORDER BY title COLLATE NOCASE")
     suspend fun getFavorites(): List<StationEntity>
 
+    @Query("SELECT * FROM native_stations WHERE isFavorite = 1 ORDER BY title COLLATE NOCASE")
+    fun observeFavorites(): Flow<List<StationEntity>>
+
     @Query("SELECT * FROM native_stations WHERE lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT 30")
     suspend fun getRecent(): List<StationEntity>
+
+    @Query("SELECT * FROM native_stations WHERE lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT 30")
+    fun observeRecent(): Flow<List<StationEntity>>
 
     /**
      * One page of favourites for the Android Auto browse tree. A negative [limit] means
@@ -56,6 +80,21 @@ interface StationDao {
     )
     suspend fun getFavoritesPage(limit: Int, offset: Int): List<StationEntity>
 
+    /**
+     * Every favourite for the Android Auto browse tree, whether or not its stream is known
+     * yet, so pinning a station on the phone is all it takes for the car to list it. A page
+     * row is resolved when the car plays it, which is why [CAR_PLAYABLE] (a browse-time
+     * filter) is not applied here. OnlineRadioFM rows are excluded: those stations only
+     * exist inside the phone's WebView player and can never produce audio in the car, so
+     * listing them would just offer an item that fails on tap.
+     */
+    @Query(
+        "SELECT * FROM native_stations WHERE isFavorite = 1 " +
+            "AND LOWER(genre) NOT LIKE '%onlineradiofm%' " +
+            "ORDER BY title COLLATE NOCASE, url LIMIT :limit OFFSET :offset"
+    )
+    suspend fun getAllFavoritesPage(limit: Int, offset: Int): List<StationEntity>
+
     /** One page of the last 30 played stations, for the Auto browse tree. */
     @Query(
         "SELECT * FROM (" +
@@ -66,6 +105,12 @@ interface StationDao {
     )
     suspend fun getRecentPage(limit: Int, offset: Int): List<StationEntity>
 
+    /**
+     * Exact primary-key lookup only. Several stations can share one resolved stream URL
+     * (the same relay syndicating different brands), so matching on [resolvedStreamUrl]
+     * here would return a different station: the car would show the wrong name, the wrong
+     * row would be marked played, and favouriting one brand would toggle another.
+     */
     @Query("SELECT * FROM native_stations WHERE url = :url LIMIT 1")
     suspend fun findByUrl(url: String): StationEntity?
 
@@ -81,6 +126,28 @@ interface StationDao {
     /** Full catalogue, used by the v2.5 export writer. */
     @Query("SELECT * FROM native_stations ORDER BY title COLLATE NOCASE")
     suspend fun getAll(): List<StationEntity>
+
+    @Query("SELECT * FROM native_stations ORDER BY title COLLATE NOCASE")
+    fun observeAll(): Flow<List<StationEntity>>
+
+    /**
+     * Reactive fingerprint of Android-Auto-playable catalogue rows so RadioPlaybackService
+     * can notify connected car controllers whenever favourites, recent plays, or resolved
+     * stream URLs change.
+     */
+    @Query(
+        "SELECT CAST(COUNT(*) AS TEXT) || ':' || COALESCE(MAX(lastPlayedAt), 0) || ':' || " +
+            "COALESCE(SUM(CASE WHEN isFavorite THEN 1 ELSE 0 END), 0) || ':' || " +
+            "COALESCE(GROUP_CONCAT(title || '|' || artworkUrl || '|' || resolvedStreamUrl), '') " +
+            "FROM native_stations WHERE isFavorite = 1 OR (" + CAR_PLAYABLE + ")"
+    )
+    fun observeCarPlayableFingerprint(): Flow<String>
+
+    @Query("UPDATE native_stations SET lastPlayedAt = :playedAt WHERE url = :url")
+    suspend fun touchLastPlayed(url: String, playedAt: Long)
+
+    @Query("UPDATE native_stations SET resolvedStreamUrl = :resolvedStreamUrl WHERE url = :pageUrl")
+    suspend fun updateResolvedStreamUrl(pageUrl: String, resolvedStreamUrl: String)
 
     /** One page of the full catalogue, for the Android Auto browse tree. */
     @Query(
@@ -141,19 +208,31 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [StationEntity::class], version = 2, exportSchema = false)
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE native_stations ADD COLUMN resolvedStreamUrl TEXT NOT NULL DEFAULT ''")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `idx_stations_fav_title` ON `native_stations` (`isFavorite`, `title`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `idx_stations_recent` ON `native_stations` (`lastPlayedAt`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `idx_stations_filters` ON `native_stations` (`region`, `language`, `genre`)")
+    }
+}
+
+@Database(entities = [StationEntity::class], version = 3, exportSchema = false)
 abstract class StationDatabase : RoomDatabase() {
     abstract fun stationDao(): StationDao
 
     companion object {
         @Volatile private var INSTANCE: StationDatabase? = null
-        fun get(context: Context): StationDatabase =
+
+        fun get(context: Context): StationDatabase = getInstance(context)
+
+        fun getInstance(context: Context): StationDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     StationDatabase::class.java,
                     "radio_india_stations.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }

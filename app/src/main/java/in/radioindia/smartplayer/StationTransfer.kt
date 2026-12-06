@@ -1,5 +1,6 @@
 package `in`.radioindia.smartplayer
 
+import androidx.core.net.toUri
 import `in`.radioindia.smartplayer.data.StationEntity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -103,7 +104,7 @@ object StationTransfer {
     }
 
     private fun isHttpsUrl(value: String): Boolean {
-        val uri = android.net.Uri.parse(value)
+        val uri = value.toUri()
         return uri.scheme == "https" && !uri.host.isNullOrBlank()
     }
 }

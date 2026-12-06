@@ -1,6 +1,5 @@
 package `in`.radioindia.smartplayer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -19,24 +19,32 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import `in`.radioindia.smartplayer.data.StationEntity
 import `in`.radioindia.smartplayer.ui.StudioRadii
+import `in`.radioindia.smartplayer.ui.StudioSpacing
 import java.net.URI
 
 /**
  * A station in the native catalogue. Station data comes from user-added
  * authorized streams or resolved directory streams.
  */
+@Immutable
 data class NativeStreamStation(
     val title: String,
     val url: String,
@@ -156,9 +164,11 @@ fun DropdownSelector(
 private fun StationFormFields(
     stationName: String,
     onStationName: (String) -> Unit,
+    nameError: String?,
     streamUrl: String,
     onStreamUrl: (String) -> Unit,
     streamUrlError: String?,
+    streamUrlWarning: String? = null,
     artworkUrl: String,
     onArtworkUrl: (String) -> Unit,
     artworkUrlError: String?,
@@ -173,6 +183,11 @@ private fun StationFormFields(
         value = stationName,
         onValueChange = onStationName,
         label = { Text("Station name") },
+        placeholder = { Text("e.g. AIR Rainbow Delhi") },
+        isError = nameError != null,
+        supportingText = nameError?.let { msg ->
+            { Text(text = msg, style = MaterialTheme.typography.bodySmall) }
+        },
         singleLine = true,
         shape = StudioRadii.pillShape,
         modifier = Modifier.fillMaxWidth()
@@ -185,8 +200,14 @@ private fun StationFormFields(
         isError = streamUrlError != null,
         supportingText = {
             Text(
-                text = streamUrlError ?: "Direct HTTPS audio stream URL (.mp3, .aac, .m3u8)",
-                style = MaterialTheme.typography.bodySmall
+                text = streamUrlError ?: streamUrlWarning
+                    ?: "Direct HTTPS audio stream URL (.mp3, .aac, .m3u8)",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (streamUrlError != null) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
             )
         },
         singleLine = true,
@@ -197,6 +218,7 @@ private fun StationFormFields(
         value = artworkUrl,
         onValueChange = onArtworkUrl,
         label = { Text("Artwork URL (optional HTTPS)") },
+        placeholder = { Text("https://example.com/logo.png") },
         isError = artworkUrlError != null,
         supportingText = artworkUrlError?.let { msg ->
             { Text(text = msg, style = MaterialTheme.typography.bodySmall) }
@@ -250,7 +272,13 @@ fun AddStationDialog(
     var genre by remember { mutableStateOf("") }
     var saveToFavorites by remember { mutableStateOf(true) }
 
+    val nameValid = stationName.isNotBlank()
     val streamValid = isValidHttpsUrl(streamUrl)
+    val nameError = if (!nameValid && streamUrl.isNotBlank()) {
+        "Enter a station name."
+    } else {
+        null
+    }
     val streamError = if (streamUrl.isNotBlank() && !streamValid) {
         "Enter a valid https:// stream URL."
     } else {
@@ -262,14 +290,24 @@ fun AddStationDialog(
     } else {
         null
     }
+    val formReady = nameValid && streamValid && artworkValid
+    val missingHint = when {
+        !nameValid && !streamValid -> "Enter a station name and valid HTTPS stream URL to continue."
+        !nameValid -> "Enter a station name to continue."
+        !streamValid -> "Enter a valid https:// stream URL to continue."
+        !artworkValid -> "Fix the artwork URL (must use https://) to continue."
+        else -> null
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = StudioRadii.cardShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Add an authorized stream",
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() }
             )
         },
         text = {
@@ -288,6 +326,7 @@ fun AddStationDialog(
                 StationFormFields(
                     stationName = stationName,
                     onStationName = { stationName = it },
+                    nameError = nameError,
                     streamUrl = streamUrl,
                     onStreamUrl = { streamUrl = it },
                     streamUrlError = streamError,
@@ -301,27 +340,48 @@ fun AddStationDialog(
                     genre = genre,
                     onGenre = { genre = it }
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { saveToFavorites = !saveToFavorites }
+                Surface(
+                    shape = StudioRadii.innerBlockShape,
+                    color = MaterialTheme.colorScheme.surfaceContainer
                 ) {
-                    Checkbox(
-                        checked = saveToFavorites,
-                        onCheckedChange = { saveToFavorites = it }
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = StudioSpacing.minTouchTarget)
+                            .clip(StudioRadii.innerBlockShape)
+                            .toggleable(
+                                value = saveToFavorites,
+                                role = Role.Checkbox,
+                                onValueChange = { saveToFavorites = it }
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Checkbox(
+                            checked = saveToFavorites,
+                            onCheckedChange = null
+                        )
+                        Text(
+                            text = "Pin to favourites",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                if (missingHint != null) {
                     Text(
-                        text = "Pin to favourites",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(end = 8.dp)
+                        text = missingHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         },
         confirmButton = {
             Button(
-                enabled = stationName.isNotBlank() && streamValid && artworkValid,
+                enabled = formReady,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget),
                 onClick = {
                     onAdd(
                         stationName.trim(),
@@ -339,7 +399,10 @@ fun AddStationDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+            ) {
                 Text("Cancel")
             }
         }
@@ -365,10 +428,15 @@ fun EditStationDialog(
     var genre by remember(station) { mutableStateOf(station.genre) }
 
     val allowExistingHttp = station.url.startsWith("http://", ignoreCase = true)
+    val nameValid = stationName.isNotBlank()
+    val nameError = if (!nameValid) "Station name cannot be blank." else null
     val streamValid = isValidStreamUrl(streamUrl, allowHttp = allowExistingHttp)
-    val streamError = if (streamUrl.isNotBlank() && !streamValid) {
-        "Enter a valid https:// stream URL."
-    } else if (streamUrl.isNotBlank() && !isValidHttpsUrl(streamUrl)) {
+    val streamError = when {
+        streamUrl.isBlank() -> "Enter a valid stream URL."
+        !streamValid -> "Enter a valid https:// stream URL."
+        else -> null
+    }
+    val streamWarning = if (streamValid && !isValidHttpsUrl(streamUrl)) {
         "HTTPS is recommended for reliable playback."
     } else {
         null
@@ -379,14 +447,23 @@ fun EditStationDialog(
     } else {
         null
     }
+    val formReady = nameValid && streamValid && artworkValid
+    val missingHint = when {
+        !nameValid -> "Enter a station name to save changes."
+        !streamValid -> "Enter a valid stream URL to save changes."
+        !artworkValid -> "Fix the artwork URL (must use https://) to save changes."
+        else -> null
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = StudioRadii.cardShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
                 text = "Edit station",
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() }
             )
         },
         text = {
@@ -400,9 +477,11 @@ fun EditStationDialog(
                 StationFormFields(
                     stationName = stationName,
                     onStationName = { stationName = it },
+                    nameError = nameError,
                     streamUrl = streamUrl,
                     onStreamUrl = { streamUrl = it },
                     streamUrlError = streamError,
+                    streamUrlWarning = streamWarning,
                     artworkUrl = artworkUrl,
                     onArtworkUrl = { artworkUrl = it },
                     artworkUrlError = artworkError,
@@ -418,12 +497,21 @@ fun EditStationDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (missingHint != null) {
+                    Text(
+                        text = missingHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 TextButton(
                     onClick = {
                         onDelete()
                         onDismiss()
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = StudioSpacing.minTouchTarget)
                 ) {
                     Text(
                         text = "Delete this station",
@@ -434,7 +522,8 @@ fun EditStationDialog(
         },
         confirmButton = {
             Button(
-                enabled = stationName.isNotBlank() && streamValid && artworkValid,
+                enabled = formReady,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget),
                 onClick = {
                     onSave(
                         station.copy(
@@ -453,7 +542,10 @@ fun EditStationDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = StudioSpacing.minTouchTarget)
+            ) {
                 Text("Cancel")
             }
         }

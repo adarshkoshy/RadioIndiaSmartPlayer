@@ -1,10 +1,13 @@
 package `in`.radioindia.smartplayer
 
 import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 
+@Immutable
 data class WebSource(
     val id: String,
     val label: String,
@@ -57,7 +60,7 @@ object SourceRegistry {
                 .put("custom", source.custom)
                 .put("hosts", JSONArray(source.hosts)))
         }
-        prefs.edit().putString(KEY, array.toString()).apply()
+        prefs.edit { putString(KEY, array.toString()) }
     }
 
     fun addHttpsSource(sources: List<WebSource>, label: String, rawUrl: String): List<WebSource>? {

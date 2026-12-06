@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="ic_launcher_background">#FAF7F2</color>
+    <color name="studio_canvas_light">#FAF7F2</color>
+    <color name="studio_canvas_dark">#100E0C</color>
+    <color name="studio_primary_light">#A14203</color>
+    <color name="studio_primary_dark">#F59E0B</color>
 </resources>
