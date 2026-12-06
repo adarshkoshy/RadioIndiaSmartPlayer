@@ -46,6 +46,7 @@ import `in`.radioindia.smartplayer.data.StationDatabase
 @OptIn(UnstableApi::class)
 class RadioPlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibraryService.MediaLibrarySession? = null
+    private var browseCallback: AutoBrowseCallback? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -116,7 +117,9 @@ class RadioPlaybackService : MediaLibraryService() {
             Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        mediaSession = MediaLibraryService.MediaLibrarySession.Builder(this, player, AutoBrowseCallback(stationDao))
+        val callback = AutoBrowseCallback(stationDao)
+        browseCallback = callback
+        mediaSession = MediaLibraryService.MediaLibrarySession.Builder(this, player, callback)
             .setSessionActivity(openApp)
             .build()
     }
@@ -143,6 +146,8 @@ class RadioPlaybackService : MediaLibraryService() {
             release()
         }
         mediaSession = null
+        browseCallback?.release()
+        browseCallback = null
         EqualizerManager.release()
         AudioEffectsManager.release()
         PlaybackStats.clear()

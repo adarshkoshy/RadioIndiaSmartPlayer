@@ -33,6 +33,25 @@ interface StationDao {
     @Query("SELECT * FROM native_stations WHERE lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT 30")
     suspend fun getRecent(): List<StationEntity>
 
+    /**
+     * One page of favourites for the Android Auto browse tree. A negative [limit] means
+     * "no limit", which is how SQLite spells an unbounded read.
+     */
+    @Query(
+        "SELECT * FROM native_stations WHERE isFavorite = 1 " +
+            "ORDER BY title COLLATE NOCASE, url LIMIT :limit OFFSET :offset"
+    )
+    suspend fun getFavoritesPage(limit: Int, offset: Int): List<StationEntity>
+
+    /** One page of the last 30 played stations, for the Auto browse tree. */
+    @Query(
+        "SELECT * FROM (" +
+            "SELECT * FROM native_stations WHERE lastPlayedAt > 0 " +
+            "ORDER BY lastPlayedAt DESC, url LIMIT 30" +
+            ") ORDER BY lastPlayedAt DESC, url LIMIT :limit OFFSET :offset"
+    )
+    suspend fun getRecentPage(limit: Int, offset: Int): List<StationEntity>
+
     @Query("SELECT * FROM native_stations WHERE url = :url LIMIT 1")
     suspend fun findByUrl(url: String): StationEntity?
 
@@ -48,6 +67,13 @@ interface StationDao {
     /** Full catalogue, used by the v2.5 export writer. */
     @Query("SELECT * FROM native_stations ORDER BY title COLLATE NOCASE")
     suspend fun getAll(): List<StationEntity>
+
+    /** One page of the full catalogue, for the Android Auto browse tree. */
+    @Query(
+        "SELECT * FROM native_stations ORDER BY title COLLATE NOCASE, url " +
+            "LIMIT :limit OFFSET :offset"
+    )
+    suspend fun getAllPage(limit: Int, offset: Int): List<StationEntity>
 
     /** Bulk delete for the Discover multi-select mode. */
     @Query("DELETE FROM native_stations WHERE url IN (:urls)")
