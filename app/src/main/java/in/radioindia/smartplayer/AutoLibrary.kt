@@ -861,6 +861,20 @@ class AutoBrowseCallback(
         isForPlayback: Boolean
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
         return executor.submit(Callable {
+            // If something is already playing in this service, hand the car the exact
+            // item that is on air instead of re-deriving one from the database. Re-deriving
+            // could pick a different (possibly stale) station and surface as "Source error".
+            val current = mediaSession.player.currentMediaItem
+            if (current != null) {
+                val uriStr = current.localConfiguration?.uri?.toString().orEmpty().trim()
+                if (AutoLibrary.isPlayableHttpUrl(uriStr) &&
+                    !AutoLibrary.isOnlineRadioFmUrl(uriStr)
+                ) {
+                    return@Callable MediaSession.MediaItemsWithStartPosition(
+                        listOf(current), 0, C.TIME_UNSET
+                    )
+                }
+            }
             runBlocking { resolvePlaybackResumptionForTest() }
         })
     }
