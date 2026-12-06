@@ -25,6 +25,17 @@ data class StationEntity(
     val genre: String = ""
 )
 
+/**
+ * The part of a station row Android Auto can play by itself: a real http(s) stream.
+ * A directory page is HTML that only the phone WebView can turn into a stream URL, and a
+ * non-http address is never audio, so those rows are left out of the car browse and search
+ * pages. Filtering in SQL rather than in Kotlin is what keeps each LIMIT/OFFSET page
+ * contiguous.
+ */
+private const val CAR_PLAYABLE =
+    "(url LIKE 'http://%' OR url LIKE 'https://%') " +
+        "AND genre NOT LIKE 'directory-page%' AND genre NOT LIKE 'directory:%'"
+
 @Dao
 interface StationDao {
     @Query("SELECT * FROM native_stations WHERE isFavorite = 1 ORDER BY title COLLATE NOCASE")
@@ -35,10 +46,12 @@ interface StationDao {
 
     /**
      * One page of favourites for the Android Auto browse tree. A negative [limit] means
-     * "no limit", which is how SQLite spells an unbounded read.
+     * "no limit", which is how SQLite spells an unbounded read. Rows the car cannot play
+     * are excluded with [CAR_PLAYABLE].
      */
     @Query(
         "SELECT * FROM native_stations WHERE isFavorite = 1 " +
+            "AND " + CAR_PLAYABLE + " " +
             "ORDER BY title COLLATE NOCASE, url LIMIT :limit OFFSET :offset"
     )
     suspend fun getFavoritesPage(limit: Int, offset: Int): List<StationEntity>
@@ -47,6 +60,7 @@ interface StationDao {
     @Query(
         "SELECT * FROM (" +
             "SELECT * FROM native_stations WHERE lastPlayedAt > 0 " +
+            "AND " + CAR_PLAYABLE + " " +
             "ORDER BY lastPlayedAt DESC, url LIMIT 30" +
             ") ORDER BY lastPlayedAt DESC, url LIMIT :limit OFFSET :offset"
     )
@@ -70,10 +84,23 @@ interface StationDao {
 
     /** One page of the full catalogue, for the Android Auto browse tree. */
     @Query(
-        "SELECT * FROM native_stations ORDER BY title COLLATE NOCASE, url " +
+        "SELECT * FROM native_stations " +
+            "WHERE " + CAR_PLAYABLE + " " +
+            "ORDER BY title COLLATE NOCASE, url " +
             "LIMIT :limit OFFSET :offset"
     )
     suspend fun getAllPage(limit: Int, offset: Int): List<StationEntity>
+
+    /**
+     * One page of the catalogue matching [query] by station title, for car search.
+     * A negative [limit] means "no limit", the same contract as the browse pages.
+     */
+    @Query(
+        "SELECT * FROM native_stations WHERE title LIKE '%' || :query || '%' " +
+            "AND " + CAR_PLAYABLE + " " +
+            "ORDER BY title COLLATE NOCASE, url LIMIT :limit OFFSET :offset"
+    )
+    suspend fun searchPage(query: String, limit: Int, offset: Int): List<StationEntity>
 
     /** Bulk delete for the Discover multi-select mode. */
     @Query("DELETE FROM native_stations WHERE url IN (:urls)")

@@ -158,12 +158,7 @@ class AutoBrowseCallback(
                 LibraryResult.ofItemList(ImmutableList.of(), params)
             )
         }
-        val (limit, offset) = window(page, pageSize)
-        return executor.submit(Callable {
-            val children = runBlocking { query(limit, offset) }
-                .map(AutoLibrary::stationItem)
-            LibraryResult.ofItemList(ImmutableList.copyOf(children), params)
-        })
+        return pageOf(params, page, pageSize, query)
     }
 
     override fun onGetItem(
@@ -183,6 +178,45 @@ class AutoBrowseCallback(
         })
     }
 
+    /**
+     * Confirms that this library can be searched, which the car checks before offering
+     * search at all. Media3's default answer is RESULT_ERROR_NOT_SUPPORTED, so without
+     * this override the head unit would never show a search affordance. The matching
+     * stations are served page by page from [onGetSearchResult].
+     */
+    override fun onSearch(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        params: MediaLibraryService.LibraryParams?
+    ): ListenableFuture<LibraryResult<Void>> =
+        Futures.immediateFuture(LibraryResult.ofVoid())
+
+    /**
+     * One page of stations whose title contains [query], read on the browse executor and
+     * paged in SQL exactly like the folder listings, so long result lists stay cheap.
+     * Media3 guarantees a non-empty query here, but a blank one is still answered with an
+     * empty list rather than "every station", which is what an unescaped LIKE would match.
+     */
+    override fun onGetSearchResult(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        page: Int,
+        pageSize: Int,
+        params: MediaLibraryService.LibraryParams?
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+        val term = query.trim()
+        if (term.isEmpty()) {
+            return Futures.immediateFuture(
+                LibraryResult.ofItemList(ImmutableList.of(), params)
+            )
+        }
+        return pageOf(params, page, pageSize) { limit, offset ->
+            stationDao.searchPage(term, limit, offset)
+        }
+    }
+
     override fun onAddMediaItems(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo,
@@ -195,16 +229,43 @@ class AutoBrowseCallback(
         }
         return executor.submit(Callable {
             mediaItems.map { item ->
-                if (item.localConfiguration != null) {
-                    item
-                } else {
-                    stationById(item.mediaId)?.let(AutoLibrary::stationItem) ?: item
-                }
+                if (item.localConfiguration != null) item
+                else stationById(item.mediaId)?.let(AutoLibrary::stationItem) ?: item.withStreamUri()
             }
         })
     }
 
     private fun stationById(url: String): StationEntity? = runBlocking { stationDao.findByUrl(url) }
+
+    /**
+     * The car keeps its browse list between sessions, so it can still ask for a station whose
+     * row has since been removed. The stream URL travels as the media id, so the item can be
+     * made playable again without a catalogue row instead of reaching the player without a URI.
+     */
+    private fun MediaItem.withStreamUri(): MediaItem =
+        if (mediaId.startsWith("http://") || mediaId.startsWith("https://")) {
+            buildUpon().setUri(mediaId).build()
+        } else {
+            this
+        }
+
+    /**
+     * Serves one page of [read] on the browse executor. Shared by the folder listings and
+     * search, so both answer with the same executor, LIMIT/OFFSET window and
+     * RESULT_SUCCESS contract.
+     */
+    private fun pageOf(
+        params: MediaLibraryService.LibraryParams?,
+        page: Int,
+        pageSize: Int,
+        read: suspend (limit: Int, offset: Int) -> List<StationEntity>
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+        val (limit, offset) = window(page, pageSize)
+        return executor.submit(Callable {
+            val items = runBlocking { read(limit, offset) }.map(AutoLibrary::stationItem)
+            LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+        })
+    }
 
     /**
      * Translates the browser's page window into SQL LIMIT/OFFSET.
