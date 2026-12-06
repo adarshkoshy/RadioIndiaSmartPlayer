@@ -347,7 +347,11 @@ object AutoLibrary {
                         (lower.contains("mirchi") && !ref.contains("mirchi"))
                 }
                 .sortedBy { if (it.contains("tamilfmradios.com", ignoreCase = true)) 1 else 0 }
+            // Prefer a candidate we can actually reach as audio; if none probe OK (some
+            // broadcasters block the probe or redirect), still hand ExoPlayer the first
+            // candidate so the station gets a chance to play instead of failing outright.
             ordered.firstOrNull { isReachableAudioStream(it, pageUrl) }
+                ?: ordered.firstOrNull()
         } catch (_: Exception) {
             null
         }
