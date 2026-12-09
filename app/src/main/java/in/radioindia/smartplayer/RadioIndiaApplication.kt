@@ -7,6 +7,12 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 
 class RadioIndiaApplication : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        // Bundled OnlineRadioFM stream list, used when a station page cannot be read.
+        OnlineRadioFmFallback.load(this)
+    }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .memoryCache {

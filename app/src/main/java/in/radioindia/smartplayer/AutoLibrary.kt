@@ -284,6 +284,13 @@ object AutoLibrary {
      */
     internal fun resolveDirectoryPageStream(pageUrl: String): String? {
         if (!isPlayableHttpUrl(pageUrl)) return null
+        // Live page first; the bundled list is the second choice when the page cannot
+        // be read or no longer publishes a stream.
+        return runCatching { resolveDirectoryPageStreamFromPage(pageUrl) }.getOrNull()
+            ?: OnlineRadioFmFallback.streamFor(pageUrl)
+    }
+
+    private fun resolveDirectoryPageStreamFromPage(pageUrl: String): String? {
         return try {
             val conn = (URL(pageUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
