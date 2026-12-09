@@ -86,6 +86,23 @@ class AutoLibraryTest {
     }
 
     @Test
+    fun extractOnlineRadioFmStream_readsPublishedFileVariable() {
+        val page = """<script>var FILE = "https://stream.zeno.fm/wgaznsmt92quv";</script>"""
+        assertEquals(
+            "https://stream.zeno.fm/wgaznsmt92quv",
+            AutoLibrary.extractOnlineRadioFmStream(page)
+        )
+        assertEquals(
+            "https://stream.zeno.fm/abc",
+            AutoLibrary.extractOnlineRadioFmStream("var file='https://stream.zeno.fm/abc';")
+        )
+        assertEquals(null, AutoLibrary.extractOnlineRadioFmStream("var FILE = \"\";"))
+        assertEquals(null, AutoLibrary.extractOnlineRadioFmStream("var FILE = \"not-a-url\";"))
+        assertEquals(null, AutoLibrary.extractOnlineRadioFmStream("<html><body>No player</body></html>"))
+        assertEquals(null, AutoLibrary.extractOnlineRadioFmStream(""))
+    }
+
+    @Test
     fun hostLabel_extractsHostOrDefaultsToLiveRadio() {
         assertEquals("stream.example.in", AutoLibrary.hostLabel("https://stream.example.in:8443/live"))
         assertEquals("Live Radio", AutoLibrary.hostLabel("invalid uri"))

@@ -157,9 +157,7 @@ class RadioPlaybackService : MediaLibraryService() {
                     ?: mediaItem.localConfiguration?.uri?.toString().orEmpty()
                 val streamUrl = mediaItem.localConfiguration?.uri?.toString().orEmpty()
                 val lookupUrl = stationUrl.ifBlank { streamUrl }
-                if (!AutoLibrary.isPlayableHttpUrl(lookupUrl) ||
-                    AutoLibrary.isOnlineRadioFmUrl(lookupUrl)
-                ) {
+                if (!AutoLibrary.isPlayableHttpUrl(lookupUrl)) {
                     return
                 }
                 val title = AutoLibrary.resolveStationTitle(mediaItem)
@@ -351,7 +349,6 @@ class RadioPlaybackService : MediaLibraryService() {
         favorites.filter { entity ->
             AutoLibrary.isDirectoryRow(entity) &&
                 entity.resolvedStreamUrl.isBlank() &&
-                !AutoLibrary.isOnlineRadioFmUrl(entity.url) &&
                 AutoLibrary.isPlayableHttpUrl(entity.url)
         }.forEach { entity ->
             val stream = AutoLibrary.resolveDirectoryPageStream(entity.url).orEmpty()

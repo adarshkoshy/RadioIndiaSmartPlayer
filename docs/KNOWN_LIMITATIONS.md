@@ -2,15 +2,13 @@
 
 ## OnlineRadioFM.in
 
-**Current behavior:** selecting an OnlineRadioFM station loads its original station page in an invisible, attached in-app WebView. The app's native screens remain visible; top-level navigation to external hosts is blocked rather than handed to a browser.
+**Current behavior:** each OnlineRadioFM station page publishes its stream in an inline script as `var FILE = "https://stream.zeno.fm/..."`. `AutoLibrary.extractOnlineRadioFmStream` reads that line, so the station can play as a normal native Media3 stream — in the car and in the app.
 
-**Why it is not a native Media3 stream:** the directory's [Terms of Service](https://onlineradiofm.in/terms-of-service) prohibit data mining/scraping and similar extraction methods. The app therefore does not harvest direct stream URLs from OnlineRadioFM pages. The website controls playback. The hidden WebView allows page audio to run without displaying a separate web-player screen, subject to Android/WebView lifecycle limits.
+**In Android Auto:** OnlineRadioFM favourites are listed with the other favourites. The first tap on one resolves and caches its stream URL; later taps play the cached URL. Favourites added after the car connected appear because the browse list listens to the catalogue fingerprint.
 
-**Consequences:**
-- The Now Playing transport button mutes/unmutes accessible page audio instead of pausing the website player. Cross-origin embedded players may not be script-accessible, so the mute action may not affect every player; the site's own controls remain authoritative.
-- The app shows the selected station in the mini-player and expanded Now Playing view, with a distinct muted status when muted. It synchronizes play/pause/buffering/error states when the top-level page exposes HTML media events; cross-origin embedded players may not expose those events, so state can remain unknown or stale.
-- Media3 notification/lock-screen controls, stream quality, equalizer and native foreground-service persistence are not available for this WebView audio. Android may suspend or terminate WebView playback when the app/process is backgrounded; continuous playback is not guaranteed.
-- A broadcaster-authorized direct stream URL can still be added separately through the native Add Stream workflow.
+**On the phone:** selecting an OnlineRadioFM station still loads its own page in an invisible, attached in-app WebView, which stays as the fallback player. Its transport button mutes/unmutes accessible page audio; cross-origin frames may not respond, and the site's own controls remain authoritative. This WebView audio is not hosted by the Media3 foreground service, so Android may stop it in the background.
+
+**Fragility:** the page markup can change. A redesign of the OnlineRadioFM player makes the `var FILE` regex stop matching, and then the car shows "station does not play" for that station until the extractor is updated. A broadcaster-supplied direct stream URL can also be added through the native Add Stream workflow.
 
 ## FM hardware radio
 

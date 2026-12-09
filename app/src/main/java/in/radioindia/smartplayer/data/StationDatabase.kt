@@ -39,18 +39,14 @@ fun StationEntity.playableStreamUrl(): String = resolvedStreamUrl.trim().ifBlank
 
 /**
  * The part of a station row Android Auto can play by itself: a real http(s) stream,
- * or a resolved RadioIndia/RadiosIndia directory station with a cached http(s) stream URL.
- * OnlineRadioFM directory pages (`directory-page:onlineradiofm`) stay strictly excluded.
+ * or a directory station (RadioIndia.in, RadiosIndia.com, OnlineRadioFM.in) with a
+ * cached http(s) stream URL. A directory row appears here once its stream is known;
+ * a favourite is listed earlier through [StationDao.getAllFavoritesPage] and resolved
+ * on the first car tap.
  * Filtering in SQL rather than in Kotlin is what keeps each LIMIT/OFFSET page contiguous.
  */
 private const val CAR_PLAYABLE =
     "(LOWER(url) LIKE 'http://%' OR LOWER(url) LIKE 'https://%') " +
-        "AND genre != 'directory-page:onlineradiofm' " +
-        "AND genre != 'directory:onlineradiofm' " +
-        "AND LOWER(url) NOT LIKE '%://onlineradiofm.in%' " +
-        "AND LOWER(url) NOT LIKE '%://%.onlineradiofm.in%' " +
-        "AND LOWER(resolvedStreamUrl) NOT LIKE '%://onlineradiofm.in%' " +
-        "AND LOWER(resolvedStreamUrl) NOT LIKE '%://%.onlineradiofm.in%' " +
         "AND ((genre NOT LIKE 'directory-page%' AND genre NOT LIKE 'directory:%' AND LOWER(url) NOT LIKE '%.html%') " +
         "OR (LOWER(resolvedStreamUrl) LIKE 'http://%' OR LOWER(resolvedStreamUrl) LIKE 'https://%'))"
 
@@ -84,13 +80,11 @@ interface StationDao {
      * Every favourite for the Android Auto browse tree, whether or not its stream is known
      * yet, so pinning a station on the phone is all it takes for the car to list it. A page
      * row is resolved when the car plays it, which is why [CAR_PLAYABLE] (a browse-time
-     * filter) is not applied here. OnlineRadioFM rows are excluded: those stations only
-     * exist inside the phone's WebView player and can never produce audio in the car, so
-     * listing them would just offer an item that fails on tap.
+     * filter) is not applied here. This includes OnlineRadioFM rows: their page publishes
+     * the stream URL as `var FILE = "..."`, so the first car tap can resolve them.
      */
     @Query(
         "SELECT * FROM native_stations WHERE isFavorite = 1 " +
-            "AND LOWER(genre) NOT LIKE '%onlineradiofm%' " +
             "ORDER BY title COLLATE NOCASE, url LIMIT :limit OFFSET :offset"
     )
     suspend fun getAllFavoritesPage(limit: Int, offset: Int): List<StationEntity>

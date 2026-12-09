@@ -264,12 +264,26 @@ object AutoLibrary {
     }
 
     /**
-     * Pure-JVM / IO helper: fetches a RadioIndia.in or RadiosIndia.com station page,
-     * decrypts `#radio-streams-json` (if present) or extracts `Playerjs` / JSON-LD
-     * `contentUrl` / direct stream candidates, and returns the first reachable audio URL.
+     * Pure-JVM helper: reads the stream URL OnlineRadioFM publishes in the station page's
+     * inline script as `var FILE = "https://stream.zeno.fm/..."`. Returns null when the page
+     * has no such line, which keeps a redesign of their player from breaking other sources.
+     */
+    internal fun extractOnlineRadioFmStream(html: String): String? =
+        Regex(
+            """var\s+FILE\s*=\s*['"]([^'"]+)['"]""",
+            RegexOption.IGNORE_CASE
+        ).find(html)?.groupValues?.getOrNull(1)
+            ?.trim()
+            ?.takeIf { isPlayableHttpUrl(it) }
+
+    /**
+     * Pure-JVM / IO helper: fetches a RadioIndia.in, RadiosIndia.com or OnlineRadioFM.in
+     * station page, decrypts `#radio-streams-json` (if present) or extracts
+     * `var FILE`, `Playerjs`, JSON-LD `contentUrl` / direct stream candidates, and returns
+     * the first reachable audio URL.
      */
     internal fun resolveDirectoryPageStream(pageUrl: String): String? {
-        if (!isPlayableHttpUrl(pageUrl) || isOnlineRadioFmUrl(pageUrl)) return null
+        if (!isPlayableHttpUrl(pageUrl)) return null
         return try {
             val conn = (URL(pageUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
@@ -284,6 +298,9 @@ object AutoLibrary {
             conn.disconnect()
 
             val candidates = LinkedHashSet<String>()
+
+            // 0. OnlineRadioFM.in: plain `var FILE = "..."` in an inline script
+            extractOnlineRadioFmStream(html)?.let { candidates.add(it) }
 
             // 1. RadioIndia.in encrypted #radio-streams-json + #last-update
             val jsonPayload = Regex(
@@ -305,7 +322,7 @@ object AutoLibrary {
                             obj.optString("iv"),
                             timestamp
                         )
-                        if (isPlayableHttpUrl(dec) && !isOnlineRadioFmUrl(dec)) {
+                        if (isPlayableHttpUrl(dec)) {
                             candidates.add(dec!!)
                         }
                     }
@@ -319,14 +336,14 @@ object AutoLibrary {
             ).find(html)?.groupValues?.getOrNull(1)
                 ?.split(Regex("""\s+or\s+|[,|]""", RegexOption.IGNORE_CASE))
                 ?.map { it.trim() }
-                ?.filter { isPlayableHttpUrl(it) && !isOnlineRadioFmUrl(it) }
+                ?.filter { isPlayableHttpUrl(it) }
                 ?.forEach { candidates.add(it) }
 
             // 3. JSON-LD contentUrl
             Regex(""""contentUrl"\s*:\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.getOrNull(1)
                 ?.trim()
-                ?.takeIf { isPlayableHttpUrl(it) && !isOnlineRadioFmUrl(it) }
+                ?.takeIf { isPlayableHttpUrl(it) }
                 ?.let { candidates.add(it) }
 
             // 4. Direct audio/playlist URLs in HTML
@@ -335,7 +352,7 @@ object AutoLibrary {
                 RegexOption.IGNORE_CASE
             ).findAll(html)
                 .map { it.value }
-                .filter { isPlayableHttpUrl(it) && !isOnlineRadioFmUrl(it) }
+                .filter { isPlayableHttpUrl(it) }
                 .forEach { candidates.add(it) }
 
             val ref = pageUrl.lowercase()
@@ -837,7 +854,7 @@ class AutoBrowseCallback(
     private fun refreshStaleDirectoryItem(item: MediaItem): MediaItem? {
         val stationUrl = extractStationUrl(item) ?: return null
         val station = stationById(stationUrl) ?: return null
-        if (!AutoLibrary.isDirectoryRow(station) || AutoLibrary.isOnlineRadioFmUrl(station.url)) {
+        if (!AutoLibrary.isDirectoryRow(station)) {
             return null
         }
         val cached = station.resolvedStreamUrl.trim()
@@ -954,7 +971,7 @@ class AutoBrowseCallback(
                 val isDir = station.genre.startsWith("directory-page:", ignoreCase = true) ||
                     station.genre.startsWith("directory:", ignoreCase = true)
                 val currentPlayable = station.playableStreamUrl()
-                if (isDir && !AutoLibrary.isOnlineRadioFmUrl(station.url) &&
+                if (isDir &&
                     (station.resolvedStreamUrl.isBlank() || !AutoLibrary.isReachableAudioStream(currentPlayable, station.url))
                 ) {
                     val fresh = AutoLibrary.resolveDirectoryPageStream(station.url)

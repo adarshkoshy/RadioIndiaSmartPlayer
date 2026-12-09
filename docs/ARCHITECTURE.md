@@ -22,9 +22,11 @@ User-provided or supported-directory stream URLs are validated and passed to the
 
 ### OnlineRadioFM.in path
 
-OnlineRadioFM station pages are loaded in an invisible, attached in-app WebView while the native Compose screens remain visible. The website's own player is used. Top-level navigation to hosts outside OnlineRadioFM is blocked, so links do not launch an external browser. The app does not programmatically extract stream URLs or rehost audio from this source.
+An OnlineRadioFM station page is read by `AutoLibrary.resolveDirectoryPageStream`. The page publishes its stream in an inline script as `var FILE = "https://stream.zeno.fm/..."`, so `extractOnlineRadioFmStream` reads that one line and the app plays the stream with the native Media3 player. Audio is never proxied or rehosted.
 
-This separation is intentional: OnlineRadioFM's [Terms of Service](https://onlineradiofm.in/terms-of-service) describe its directory role and prohibit data-mining/scraping or similar extraction methods. The website player is therefore not represented as a native Media3 stream. The app shows the selected OnlineRadioFM station in the mini-player/Now Playing UI. Its transport button mutes/unmutes accessible HTML audio/video elements instead of pausing the website player. The app listens for HTML audio/video play, pause, buffering and error events exposed by the top-level page and reflects those states in its mini-player and expanded Now Playing UI. This is best-effort only: cross-origin embedded player frames are isolated by browser security and may not expose their media state or accept host-app commands. Website audio may continue while the app is backgrounded, subject to Android/WebView lifecycle and process limits, but it is not hosted by the native Media3 foreground service and is not guaranteed to survive process termination. The website's own controls remain authoritative.
+On the phone, selecting an OnlineRadioFM station loads its own page in an invisible, attached WebView (`OnlineRadioPlayerScreen.kt`) while the native Compose screens remain visible; top-level navigation to hosts outside OnlineRadioFM is blocked. That website player remains the fallback, and its transport button mutes/unmutes accessible HTML audio/video elements. The app reflects the play, pause, buffering and error events that the top-level page exposes, which is best-effort because cross-origin frames may not expose state. This website audio is not hosted by the Media3 foreground service.
+
+In the car, an OnlineRadioFM favourite is listed with the other favourites. The first tap resolves `var FILE`, the stream URL is cached in `resolvedStreamUrl`, and later taps play that cached stream through ExoPlayer with the normal queue, notification and equalizer. If OnlineRadioFM changes its player markup, the regex stops matching and only this source is affected; the next candidate extractor in the same function still runs.
 
 ### FM hardware path
 
@@ -40,5 +42,5 @@ The FM screen currently reports Android feature/system-app hints. Android does n
 ## Source boundaries
 
 - Directory pages are not audio broadcasters. Stream availability, geo-restrictions and uptime are controlled by the broadcaster/stream host.
-- Do not add scraping, token extraction, DRM bypass or stream proxying to OnlineRadioFM. Prefer its own in-app website player or a stream URL independently supplied/authorized by the broadcaster.
+- The OnlineRadioFM extractor reads only the stream URL the station page already serves to any browser (`var FILE`). Do not add account/token extraction, DRM bypass or stream proxying to it.
 - Do not claim FM support based only on SoC family or a feature flag. Verify the actual device's vendor implementation.
